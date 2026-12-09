@@ -66,12 +66,29 @@ expect_key_absent() {
     echo "  ok   $1: $3 absent"; fi
 }
 
+expect_count() {
+  local out count
+  out="$(probe_hw "$2")"
+  count="$(grep -c "^$3"$'\t' <<<"$out")"
+  if [[ "$count" == "$4" ]]; then echo "  ok   $1: $4 $3 line(s)"; else
+    echo "  FAIL $1: expected $4 $3 line(s), got $count"; failures=$((failures+1)); fi
+}
+
+expect_text_absent() {
+  local out
+  out="$(probe_hw "$2")"
+  if [[ "$out" == *"$3"* ]]; then
+    echo "  FAIL $1: '$3' unexpectedly emitted"; failures=$((failures+1)); else
+    echo "  ok   $1"; fi
+}
+
 echo "AMD hybrid (discrete + integrated) - picks the card with more VRAM"
 card amd card0 "100" "536870912"   "35000"
 card amd card1 "6"   "17095983104" "28000"
 check "amd" amd gpu_busy  "card1"
 check "amd" amd gpu_temp  "card1"
 check "amd" amd gpu_vram_total "card1"
+check "amd" amd gpu_vram_used "card1/device/mem_info_vram_used"
 
 echo "Intel Arc (no busy counter anywhere) - still reports temperature"
 card intel card0 "" "" "40000"
@@ -149,6 +166,121 @@ expect_line "mixed coretemp still wins cpu_temp" mixed-hwmon \
   "$(printf 'cpu_temp\t%s/hwmon0/temp1_input' "$work/mixed-hwmon")"
 expect_line "mixed macsmc still lists its sensors" mixed-hwmon \
   "$(printf 'platform_sensor\t%s/hwmon3/temp1_input\ttemp\tWiFi/BT Module Temp' "$work/mixed-hwmon")"
+
+echo "AMD hybrid listed discrete first - the larger card stays chosen"
+card amd-reverse card0 "6"   "17095983104" "28000"
+card amd-reverse card1 "100" "536870912"   "35000"
+check "amd-reverse" amd-reverse gpu_busy "card0"
+
+echo "Two identical cards - the first one wins the tie"
+card twins card0 "5" "8589934592" "40000"
+card twins card1 "7" "8589934592" "41000"
+check "twins" twins gpu_busy "card0"
+
+echo "Busy card listed before a temperature-only card with more VRAM - utilisation still wins"
+card rank-reverse card0 "3"  "8589934592"  "45000"
+card rank-reverse card1 ""   "34359738368" "60000"
+check "rank-reverse" rank-reverse gpu_busy "card0"
+check "rank-reverse" rank-reverse gpu_temp "card0"
+
+echo "Winning card without VRAM counters - no stale VRAM paths from the losing card"
+card stale card0 "" "34359738368" "60000"
+mkdir -p "$work/stale/card1/device"
+printf '9\n' >"$work/stale/card1/device/gpu_busy_percent"
+check "stale" stale gpu_busy "card1"
+check "stale" stale gpu_vram_used EMPTY
+check "stale" stale gpu_vram_total EMPTY
+
+echo "Winning card with total VRAM only - no stale used-VRAM path"
+card stale-used card0 "4" "1073741824" "50000"
+mkdir -p "$work/stale-used/card1/device"
+printf '8\n' >"$work/stale-used/card1/device/gpu_busy_percent"
+printf '17179869184\n' >"$work/stale-used/card1/device/mem_info_vram_total"
+check "stale-used" stale-used gpu_vram_total "card1"
+check "stale-used" stale-used gpu_vram_used EMPTY
+
+echo "Card with nothing readable but more VRAM - the temperature-only card stays chosen"
+card unreadable card0 "" "" "52000"
+mkdir -p "$work/unreadable/card1/device"
+printf '17179869184\n' >"$work/unreadable/card1/device/mem_info_vram_total"
+check "unreadable" unreadable gpu_temp "card0"
+
+echo "Card reporting non-numeric VRAM - counts as zero VRAM, so a real card still wins"
+card odd-vram card0 "11" "" ""
+printf 'n/a\n' >"$work/odd-vram/card0/device/mem_info_vram_total"
+card odd-vram card1 "12" "1073741824" ""
+check "odd-vram" odd-vram gpu_busy "card1"
+
+echo "Connector entry next to its card - only the cardN entry counts"
+card connector card0 "2" "1073741824" ""
+mkdir -p "$work/connector/card0-DP-1/device"
+printf '99\n' >"$work/connector/card0-DP-1/device/gpu_busy_percent"
+printf '68719476736\n' >"$work/connector/card0-DP-1/device/mem_info_vram_total"
+check "connector" connector gpu_busy "card0/device"
+
+echo "k10temp on Zen 1 - Tctl wins even when it is not the first input"
+hwmon_tree zen1 hwmon0 k10temp
+printf 'Tdie\n' >"$work/zen1/hwmon0/temp1_label"
+printf '40000\n' >"$work/zen1/hwmon0/temp1_input"
+printf 'Tctl\n' >"$work/zen1/hwmon0/temp2_label"
+printf '50000\n' >"$work/zen1/hwmon0/temp2_input"
+expect_line "k10temp Tctl sensor" zen1 \
+  "$(printf 'cpu_temp\t%s/hwmon0/temp2_input' "$work/zen1")"
+
+echo "zenpower - Tctl wins over Tdie"
+hwmon_tree zenpower hwmon1 zenpower
+printf 'Tdie\n' >"$work/zenpower/hwmon1/temp1_label"
+printf '40000\n' >"$work/zenpower/hwmon1/temp1_input"
+printf 'Tctl\n' >"$work/zenpower/hwmon1/temp2_label"
+printf '50000\n' >"$work/zenpower/hwmon1/temp2_input"
+expect_line "zenpower Tctl sensor" zenpower \
+  "$(printf 'cpu_temp\t%s/hwmon1/temp2_input' "$work/zenpower")"
+
+echo "coretemp - Package id 0 wins even when a core sensor comes first"
+hwmon_tree package-late hwmon0 coretemp
+printf 'Core 0\n' >"$work/package-late/hwmon0/temp1_label"
+printf '41000\n' >"$work/package-late/hwmon0/temp1_input"
+printf 'Package id 0\n' >"$work/package-late/hwmon0/temp2_label"
+printf '44000\n' >"$work/package-late/hwmon0/temp2_input"
+expect_line "coretemp late package sensor" package-late \
+  "$(printf 'cpu_temp\t%s/hwmon0/temp2_input' "$work/package-late")"
+
+echo "coretemp - package label without a readable input falls back to the first input"
+hwmon_tree package-missing hwmon0 coretemp
+printf 'Package id 0\n' >"$work/package-missing/hwmon0/temp1_label"
+printf '43000\n' >"$work/package-missing/hwmon0/temp2_input"
+printf '45000\n' >"$work/package-missing/hwmon0/temp3_input"
+expect_line "coretemp fallback to first readable input" package-missing \
+  "$(printf 'cpu_temp\t%s/hwmon0/temp2_input' "$work/package-missing")"
+
+echo "Two coretemp chips - exactly one cpu_temp line"
+hwmon_tree two-chips hwmon0 coretemp
+printf '41000\n' >"$work/two-chips/hwmon0/temp1_input"
+hwmon_tree two-chips hwmon1 coretemp
+printf '42000\n' >"$work/two-chips/hwmon1/temp1_input"
+expect_count "two coretemp chips" two-chips cpu_temp 1
+expect_line "two coretemp chips pick the first" two-chips \
+  "$(printf 'cpu_temp\t%s/hwmon0/temp1_input' "$work/two-chips")"
+
+echo "macsmc_hwmon - padded and missing labels, missing fan bounds, second chip ignored"
+hwmon_tree smc-edges hwmon2 macsmc_hwmon
+printf '  Leading Temp\n' >"$work/smc-edges/hwmon2/temp1_label"
+printf '30000\n' >"$work/smc-edges/hwmon2/temp1_input"
+printf '  Heatpipe Power  \n' >"$work/smc-edges/hwmon2/power1_label"
+printf '1000000\n' >"$work/smc-edges/hwmon2/power1_input"
+printf '2000000\n' >"$work/smc-edges/hwmon2/power2_input"
+printf '1800\n' >"$work/smc-edges/hwmon2/fan2_input"
+hwmon_tree smc-edges hwmon3 macsmc_hwmon
+printf '31000\n' >"$work/smc-edges/hwmon3/temp1_input"
+expect_line "macsmc leading padding trimmed" smc-edges \
+  "$(printf 'platform_sensor\t%s/hwmon2/temp1_input\ttemp\tLeading Temp' "$work/smc-edges")"
+expect_line "macsmc power label padding trimmed" smc-edges \
+  "$(printf 'platform_sensor\t%s/hwmon2/power1_input\tpower\tHeatpipe Power' "$work/smc-edges")"
+expect_line "macsmc unlabelled power gets a numbered fallback" smc-edges \
+  "$(printf 'platform_sensor\t%s/hwmon2/power2_input\tpower\tPower 2' "$work/smc-edges")"
+expect_line "macsmc fan without label or bounds" smc-edges \
+  "$(printf 'fan\t%s/hwmon2/fan2_input\t2\tFan 2\t0\t0' "$work/smc-edges")"
+expect_text_absent "macsmc second chip ignored" smc-edges "hwmon3"
 
 echo
 if (( failures == 0 )); then echo "all discovery fixtures passed"; else

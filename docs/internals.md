@@ -58,6 +58,11 @@ the same number.
 
 `discover-sensors.sh` reads `OMARCHY_SYSMON_HWMON_ROOT` and `OMARCHY_SYSMON_DRM_ROOT` when they are set. `tests/discovery.test.sh` uses them to run the discovery against fixture sysfs trees for hardware that the machine does not have. Its exact-line checks compare in bash and do not pipe into `grep -q`: with `pipefail`, the early exit of `grep -q` kills the probe with SIGPIPE, and a match reports as a failure.
 
+`tests/panel.test.js` and `tests/metrics-qml.test.js` run functions of `Panel.qml` and `Metrics.qml` in node.
+`tests/qml-functions.js` cuts each function out of the QML file by its two-space `function name(` header and its closing `  }` line, and runs it in node.
+The doc comment of `loadQmlFunctions` says which names come from the QML file and which come from the test.
+If a function is renamed, moved into a child item or defined twice, the tests fail with an error that names it.
+
 Apple Silicon (Asahi Linux) has no CPU package sensor, because the SoC die temperatures stay in the PMU. The `macsmc_hwmon` driver gives labelled platform temperatures, power rails and fans instead, and the script lists all of them. The script trims whitespace at the two ends of a sysfs label, because labels can carry padding. An input without a label gets a numbered name, such as `Temperature 3` or `Power 2`.
 
 Each GPU vendor exposes a different set of sensors, so the script probes each sensor on its own:

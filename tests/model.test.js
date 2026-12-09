@@ -315,3 +315,205 @@ test("alarm thresholds fall back to the defaults when a setting is not a finite 
   assert.deepEqual(Model.alarmThresholds(80, 50), { warning: 60, critical: 61 })
   assert.deepEqual(Model.alarmThresholds(95, 90), { warning: 89, critical: 90 })
 })
+
+test("cpu parser reports exact usage, counting iowait as idle and steal as busy", () => {
+  const before = [
+    "cpu  1000 0 0 8000 0 0 0 0 0 0",
+    "intr 500 1 2 3",
+    "ctxt 900",
+    "cpu2 100 0 0 800 100 0 0 0 0 0",
+    "cpu10 100 0 0 800 100 0 0 0 0 0",
+    "cpu1 100 0 0 800 100 0 0 0 0 0"
+  ].join("\n")
+  const after = [
+    "cpu  1100 100 100 8300 200 0 0 100 50 50",
+    "intr 900 1 2 3",
+    "ctxt 1800",
+    "cpu2 100 0 0 900 100 0 0 0 0 0",
+    "cpu10 200 0 0 800 100 0 0 0 0 0",
+    "cpu1 150 0 0 850 100 0 0 0 0 0"
+  ].join("\n")
+  const first = Model.parseCpu(before, null)
+  assert.equal(first.overall, -1)
+  assert.deepEqual(first.cores, [])
+  const parsed = Model.parseCpu(after, first.snapshot)
+  const busyIsUserNiceSystemAndSteal = 100 + 100 + 100 + 100
+  const idleIsIdleAndIowait = 300 + 200
+  assert.equal(parsed.overall, busyIsUserNiceSystemAndSteal * 100 / (busyIsUserNiceSystemAndSteal + idleIsIdleAndIowait))
+  assert.deepEqual(parsed.cores, [
+    { name: "CPU1", percent: 50 },
+    { name: "CPU2", percent: 0 },
+    { name: "CPU10", percent: 100 }
+  ])
+})
+
+test("cpu parser skips a core whose counters did not move or went backwards", () => {
+  const before = Model.parseCpu([
+    "cpu  1000 0 0 9000 0 0 0 0 0 0",
+    "cpu0 500 0 0 4500 0 0 0 0 0 0",
+    "cpu1 500 0 0 4500 0 0 0 0 0 0"
+  ].join("\n"), null).snapshot
+  const unchangedCountersWouldDivideByZero = "cpu  1000 0 0 9000 0 0 0 0 0 0"
+  const idleWentBackwards = "cpu0 900 0 0 4400 0 0 0 0 0 0"
+  const counterReset = "cpu1 10 0 0 90 0 0 0 0 0 0"
+  const parsed = Model.parseCpu([unchangedCountersWouldDivideByZero, idleWentBackwards, counterReset].join("\n"), before)
+  assert.equal(parsed.overall, -1)
+  assert.deepEqual(parsed.cores, [])
+})
+
+test("memory parser marks missing totals unavailable and never reports negative use", () => {
+  assert.deepEqual(Model.parseMemory(""), {
+    total: 0, used: 0, percent: -1, swapTotal: 0, swapUsed: 0, swapPercent: -1
+  })
+  const raw = [
+    "MemTotal:        1000 kB",
+    "MemAvailable:    1000 kB",
+    "Active(anon):     200 kB",
+    "SwapTotal:          0 kB",
+    "SwapFree:           0 kB",
+    "HugePages_Total:    0",
+    ""
+  ].join("\n")
+  const parsed = Model.parseMemory(raw)
+  assert.equal(parsed.used, 0)
+  assert.equal(parsed.percent, 0)
+  assert.equal(parsed.swapPercent, -1)
+  const availableAboveTotal = Model.parseMemory("MemTotal: 1000 kB\nMemAvailable: 1500 kB\nSwapTotal: 100 kB\nSwapFree: 100 kB")
+  assert.equal(availableAboveTotal.used, 0)
+  assert.equal(availableAboveTotal.percent, 0)
+  assert.equal(availableAboveTotal.swapUsed, 0)
+  assert.equal(availableAboveTotal.swapPercent, 0)
+})
+
+test("default interface is the first default route through a gateway", () => {
+  const header = "Iface\tDestination\tGateway \tFlags\tRefCnt\tUse\tMetric\tMask\t\tMTU\tWindow\tIRTT"
+  const route = (iface, destination, flags) => [iface, destination, "0101A8C0", flags, "0", "0", "100", "00000000", "0", "0", "0"].join("\t")
+  const staticRouteViaGatewayIsNotDefault = route("eth1", "0000000A", "0003")
+  const defaultWithoutGatewayFlag = route("wg0", "00000000", "0001")
+  const gatewayFlagInHexWithDynamic = route("wlan0", "00000000", "0013")
+  assert.equal(Model.parseDefaultInterface([header, staticRouteViaGatewayIsNotDefault, defaultWithoutGatewayFlag, gatewayFlagInHexWithDynamic, route("eno1", "00000000", "0003")].join("\n")), "wlan0")
+  assert.equal(Model.parseDefaultInterface([header, route("docker0", "000011AC", "0001")].join("\n")), "")
+  assert.equal(Model.parseDefaultInterface(""), "")
+})
+
+test("network parser reads counters glued to the colon and matches the whole name", () => {
+  const raw = [
+    "Inter-|   Receive                                                |  Transmit",
+    " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed",
+    "wlan0.5: 1 1 0 0 0 0 0 0 2 2 0 0 0 0 0 0",
+    "  eth0:123456789012 99 0 0 0 0 0 0 987654321098 77 0 0 0 0 0 0",
+    "  wlan0: 300 3 0 0 0 0 0 0 400 4 0 0 0 0 0 0",
+    "  trunc: 1 2 3 4",
+    "  notx8: 1 2 3 4 5 6 7 8",
+    "  tx9: 1 2 3 4 5 6 7 8 9"
+  ].join("\n")
+  assert.deepEqual(Model.parseNetwork(raw, "eth0"), { rx: 123456789012, tx: 987654321098 })
+  assert.deepEqual(Model.parseNetwork(raw, "wlan0"), { rx: 300, tx: 400 })
+  assert.equal(Model.parseNetwork(raw, "trunc"), null)
+  assert.equal(Model.parseNetwork(raw, "notx8"), null)
+  assert.deepEqual(Model.parseNetwork(raw, "tx9"), { rx: 1, tx: 9 })
+  assert.equal(Model.parseNetwork(raw, "missing"), null)
+  assert.equal(Model.parseNetwork(raw, ""), null)
+})
+
+test("disk parser sums sectors of the watched whole disks as bytes", () => {
+  const raw = [
+    "   8       0 sda 328003 12168 1000 6862471 0 0 3000 0 0 543922 6862471 0 0 0 0 0 0",
+    "   8       1 sda1 327929 12168 900 6862167 0 0 2000 0 0 543697 6862167 0 0 0 0 0 0",
+    " 259       0 nvme0n1 2222770 42068 20 1165377 4134914 755189 40 6541015 1 2025742 8142601 0 0 0 0 195487 436208",
+    "   7       0 loop0 10 0 5555 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+    "   8      16 sdb 1 2 3 4"
+  ].join("\n")
+  assert.deepEqual(Model.parseDisk(raw, ["sda", "nvme0n1"]), { readBytes: 1020 * 512, writeBytes: 3040 * 512 })
+  assert.deepEqual(Model.parseDisk(raw, ["nvme0n1"]), { readBytes: 20 * 512, writeBytes: 40 * 512 })
+  const oldKernelShortLineIsIgnored = ["sdb"]
+  assert.equal(Model.parseDisk(raw, oldKernelShortLineIsIgnored), null)
+  assert.equal(Model.parseDisk(raw, []), null)
+  assert.equal(Model.parseDisk("", ["sda"]), null)
+})
+
+test("load and uptime parsers read the first fields and mark junk unavailable", () => {
+  assert.deepEqual(Model.parseLoad("0.52 1.58 2.59 1/1234 5678\n"), { one: 0.52, five: 1.58, fifteen: 2.59 })
+  assert.deepEqual(Model.parseLoad("x y z"), { one: -1, five: -1, fifteen: -1 })
+  assert.deepEqual(Model.parseLoad("0.10 x"), { one: 0.1, five: -1, fifteen: -1 })
+  assert.equal(Model.parseUptime("12345.67 54321.00\n"), 12345.67)
+  assert.equal(Model.parseUptime(""), 0)
+  assert.equal(Model.parseUptime("garbage"), 0)
+  assert.equal(Model.parseUptime("-5 0"), 0)
+})
+
+test("history peak ignores junk points and never drops below zero", () => {
+  assert.equal(Model.peakValue([{ value: 1 }, { value: 5 }, { value: NaN }, { value: 3 }]), 5)
+  assert.equal(Model.peakValue([{ value: 0.5 }, { value: 0.25 }]), 0.5)
+  assert.equal(Model.peakValue([{ value: -4 }]), 0)
+  assert.equal(Model.peakValue([]), 0)
+  assert.equal(Model.peakValue(null), 0)
+})
+
+test("busiest core is the highest finite core percent, or -1 without cores", () => {
+  assert.equal(Model.maximumPercent([{ percent: 20 }, { percent: 75 }, { percent: "x" }, { percent: 40 }]), 75)
+  assert.equal(Model.maximumPercent([{ percent: 90 }, { percent: 10 }]), 90)
+  assert.equal(Model.maximumPercent([{ percent: 0 }]), 0)
+  assert.equal(Model.maximumPercent([]), -1)
+  assert.equal(Model.maximumPercent(undefined), -1)
+})
+
+test("sysfs readers treat a bare newline as unavailable and zero as a real reading", () => {
+  assert.equal(Model.parseByteCount("\n"), -1)
+  assert.equal(Model.parseByteCount("-5"), -1)
+  assert.equal(Model.parseGpuPercent("0\n"), 0)
+  assert.equal(Model.parseGpuPercent("0.5"), 0.5)
+})
+
+test("alarm thresholds treat blank settings as unset", () => {
+  assert.deepEqual(Model.alarmThresholds("   ", ""), { warning: 70, critical: 90 })
+  assert.deepEqual(Model.alarmThresholds(null, null), { warning: 70, critical: 90 })
+  assert.deepEqual(Model.alarmThresholds("75", "95"), { warning: 75, critical: 95 })
+})
+
+test("markup escaping turns a missing value into empty text", () => {
+  assert.equal(Model.escapeMarkup(undefined), "")
+  assert.equal(Model.escapeMarkup(null), "")
+  assert.equal(Model.escapeMarkup(0), "0")
+})
+
+test("theme parser reads the first line and ignores commented-out colors", () => {
+  const raw = [
+    'foreground = "#cdd6f4"',
+    'red = "#f38ba8"',
+    '# red = "#000000"',
+    'background = "#1e1e2eff"'
+  ].join("\n")
+  assert.deepEqual(Model.parseThemeColors(raw), { foreground: "#cdd6f4", red: "#f38ba8", background: "#1e1e2eff" })
+})
+
+test("discovery parser keeps the vram used path and drops malformed fan records", () => {
+  const raw = [
+    "gpu_vram_used\t/sys/class/drm/card1/device/mem_info_vram_used",
+    "fan\t/sys/class/hwmon/hwmon2/fan1_input\t1\t5779",
+    "fan\t/sys/class/hwmon/hwmon2/fan0_input\t0\tFan 0\t1200\t5779",
+    "fan\t/sys/class/hwmon/hwmon2/fan2_input\t2\t\t0\t0"
+  ].join("\n")
+  const parsed = Model.parseDiscovery(raw)
+  assert.equal(parsed.gpuVramUsedPath, "/sys/class/drm/card1/device/mem_info_vram_used")
+  assert.deepEqual(parsed.fans, [
+    { path: "/sys/class/hwmon/hwmon2/fan2_input", targetPath: "/sys/class/hwmon/hwmon2/fan2_target", index: 2, label: "Fan 2", min: 0, max: 0 }
+  ])
+})
+
+test("filesystem discovery keeps separate devices of one type and the shortest mount per device", () => {
+  const raw = [
+    "Filesystem Type 1024-blocks Used Available Capacity Mounted on",
+    "/dev/sda2  btrfs  1000 0 1000 0% /home",
+    "/dev/sda2  btrfs  1000 0 1000 0% /",
+    "/dev/sdb1  ext4   2000 2500 0 100% /mnt/a",
+    "/dev/sdb1  ext4   2000 2500 0 100% /mnt/b",
+    "/dev/sdc1  ext4   4000 1000 3000 25% /mnt/c"
+  ].join("\n")
+  const result = Model.parseFilesystems(raw)
+  assert.deepEqual(result.map((entry) => entry.mount), ["/", "/mnt/a", "/mnt/c"])
+  assert.equal(result[0].percent, 0)
+  const usedAboveTotalCapsAtFull = 100
+  assert.equal(result[1].percent, usedAboveTotalCapsAtFull)
+  assert.equal(result[2].percent, 25)
+})
