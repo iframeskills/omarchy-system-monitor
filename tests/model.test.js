@@ -403,11 +403,15 @@ test("network parser reads counters glued to the colon and matches the whole nam
     "wlan0.5: 1 1 0 0 0 0 0 0 2 2 0 0 0 0 0 0",
     "  eth0:123456789012 99 0 0 0 0 0 0 987654321098 77 0 0 0 0 0 0",
     "  wlan0: 300 3 0 0 0 0 0 0 400 4 0 0 0 0 0 0",
-    "  trunc: 1 2 3 4"
+    "  trunc: 1 2 3 4",
+    "  notx8: 1 2 3 4 5 6 7 8",
+    "  tx9: 1 2 3 4 5 6 7 8 9"
   ].join("\n")
   assert.deepEqual(Model.parseNetwork(raw, "eth0"), { rx: 123456789012, tx: 987654321098 })
   assert.deepEqual(Model.parseNetwork(raw, "wlan0"), { rx: 300, tx: 400 })
   assert.equal(Model.parseNetwork(raw, "trunc"), null)
+  assert.equal(Model.parseNetwork(raw, "notx8"), null)
+  assert.deepEqual(Model.parseNetwork(raw, "tx9"), { rx: 1, tx: 9 })
   assert.equal(Model.parseNetwork(raw, "missing"), null)
   assert.equal(Model.parseNetwork(raw, ""), null)
 })
