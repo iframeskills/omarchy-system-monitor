@@ -8,7 +8,6 @@ function metrics(overrides) {
   const clock = { now: 1000000 }
   const state = Object.assign({
     Date: { now: () => clock.now },
-    historyWindowMs: 120000,
     thermalHistory: [],
     lastThermalUnit: "",
     lastThermalRecordMs: 0,

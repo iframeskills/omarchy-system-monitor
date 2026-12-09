@@ -14,6 +14,8 @@ const FUNCTIONS = [
   "isPrimaryPlatformSensor", "visiblePlatformSensors", "hiddenPlatformSensorCount"
 ]
 
+const BINDINGS = ["alarmThresholds", "warningThreshold", "criticalThreshold", "hasGpuUsage", "hasGpuVram"]
+
 function panel(metrics, overrides) {
   const state = Object.assign({
     root: { muted: "muted", urgent: "urgent", warningColor: "warning", accent: "accent", foreground: "foreground", stressWarningColor: "stress-warning", stressCriticalColor: "stress-critical", showAllPlatformSensors: false },
@@ -26,20 +28,12 @@ function panel(metrics, overrides) {
     }, metrics),
     button: { vertical: false },
     barMode: "Adaptive",
-    hasGpuUsage: false,
-    hasGpuVram: false,
-    warningThreshold: 70,
-    criticalThreshold: 90,
-    temperatureFloor: 30,
-    temperatureCeiling: 100,
-    heatWarnW: 15,
-    heatCriticalW: 25,
-    heatCeilingW: 30,
+    setting: (key, fallback) => fallback,
     settings: { barMode: "Adaptive" },
     bar: null,
     moduleName: "harshith.system-monitor"
   }, overrides)
-  const loaded = loadQmlFunctions("Panel.qml", FUNCTIONS, state)
+  const loaded = loadQmlFunctions("Panel.qml", FUNCTIONS, state, BINDINGS)
   Object.assign(loaded.scope.root, loaded.fns)
   return loaded
 }
@@ -88,7 +82,7 @@ test("percent text rounds, pads to the bar width and marks missing values", () =
   assert.equal(panel({ loadOne: 0.5, loadFive: 1.25, loadFifteen: -1 }).fns.loadText(), "0.50 / 1.25 / —")
 })
 
-test("meter colors switch at the warning and critical values themselves", () => {
+test("meter colors switch at the warning and critical values themselves, 70 and 90 percent by default", () => {
   const { fns } = panel()
   assert.equal(fns.levelColor(84.9, 85, 95), "accent")
   assert.equal(fns.levelColor(85, 85, 95), "warning")
@@ -112,8 +106,8 @@ test("fixed bar modes show their own metric", () => {
   assert.equal(panel(metrics, { barMode: "Memory" }).fns.barLabel(), "RAM  61%")
   assert.equal(panel(metrics, { barMode: "GPU" }).fns.barLabel(), "GPU  12%")
   assert.equal(panel(metrics, { barMode: "Temp" }).fns.barLabel(), "TEMP  65°")
-  assert.equal(panel(metrics, { barMode: "Both", hasGpuUsage: true, hasGpuVram: true }).fns.barLabel(), "CPU 7% | MEM 61% | GPU 12% | VRAM 25%")
-  assert.equal(panel(metrics, { barMode: "Both" }).fns.barLabel(), "CPU 7% | MEM 61%")
+  assert.equal(panel(metrics, { barMode: "Both" }).fns.barLabel(), "CPU 7% | MEM 61% | GPU 12% | VRAM 25%")
+  assert.equal(panel({ cpuPercent: 7, memoryPercent: 61, gpuVramTotal: 8 * GiB }, { barMode: "Both" }).fns.barLabel(), "CPU 7% | MEM 61%")
 })
 
 test("vertical bar shows a bare number for the selected metric", () => {
@@ -128,7 +122,7 @@ test("vertical bar shows a bare number for the selected metric", () => {
 test("right-click cycles through every mode in order and skips GPU without a GPU", () => {
   const withGpu = ["Adaptive", "CPU", "Memory", "GPU", "Temp", "Both", "Icon", "Adaptive"]
   for (let i = 0; i < withGpu.length - 1; i++) {
-    const { fns, scope } = panel({}, { barMode: withGpu[i], hasGpuUsage: true })
+    const { fns, scope } = panel({ gpuPercent: 0 }, { barMode: withGpu[i] })
     fns.cycleBarMode()
     assert.equal(scope.settings.barMode, withGpu[i + 1])
   }
