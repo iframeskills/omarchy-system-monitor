@@ -90,6 +90,7 @@ test("meter colors switch at the warning and critical values themselves, 70 and 
   assert.equal(fns.levelColor(-1, 85, 95), "muted")
   assert.equal(fns.stressColor(69.9), "foreground")
   assert.equal(fns.stressColor(70), "stress-warning")
+  assert.equal(fns.stressColor(89.9), "stress-warning")
   assert.equal(fns.stressColor(90), "stress-critical")
   assert.equal(fns.stressColor(NaN), "foreground")
 })
