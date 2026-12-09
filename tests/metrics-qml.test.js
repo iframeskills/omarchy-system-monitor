@@ -2,7 +2,7 @@ const test = require("node:test")
 const assert = require("node:assert/strict")
 const { loadQmlFunctions } = require("./qml-functions.js")
 
-const FUNCTIONS = ["appendHistory", "recordThermal", "updateFanValue", "parseFanConfig", "handleCpu", "handleMemory", "handleLoad"]
+const FUNCTIONS = ["appendHistory", "recordThermal", "updateFanValue", "parseFanConfig", "handleCpu", "handleMemory", "handleLoad", "handleNetwork", "handleDisk"]
 
 function metrics(overrides) {
   const clock = { now: 1000000 }
@@ -27,7 +27,17 @@ function metrics(overrides) {
     cpuPercent: -1,
     cpuHistory: [],
     lastSampleMs: 0,
-    memoryHistory: []
+    memoryHistory: [],
+    activeInterface: "eth0",
+    networkSnapshot: null,
+    networkDownBps: -1,
+    networkUpBps: -1,
+    networkDownHistory: [],
+    networkUpHistory: [],
+    diskDevices: ["sda"],
+    diskSnapshot: null,
+    diskReadBps: -1,
+    diskWriteBps: -1
   }, overrides)
   const loaded = loadQmlFunctions("Metrics.qml", FUNCTIONS, state)
   return Object.assign(loaded, { clock })
@@ -119,4 +129,42 @@ test("memory and load handlers copy the parsed values", () => {
   assert.deepEqual(scope.memoryHistory, [{ time: clock.now, value: 75 }])
   fns.handleLoad("0.25 0.50 0.75 1/100 42")
   assert.deepEqual([scope.loadOne, scope.loadFive, scope.loadFifteen], [0.25, 0.5, 0.75])
+})
+
+function netDev(rx, tx) {
+  return "Inter-|   Receive\n face |bytes\n  eth0: " + rx + " 0 0 0 0 0 0 0 " + tx + " 0 0 0 0 0 0 0\n"
+}
+
+function diskStats(readSectors, writeSectors) {
+  return "   8       0 sda 10 0 " + readSectors + " 0 10 0 " + writeSectors + " 0 0 0 0\n"
+}
+
+test("a counter reset on one side of the network keeps the previous rates", () => {
+  const { fns, scope, clock } = metrics()
+  fns.handleNetwork(netDev(1000, 1000))
+  clock.now += 1000
+  fns.handleNetwork(netDev(3000, 1500))
+  assert.deepEqual([scope.networkDownBps, scope.networkUpBps], [2000, 500])
+  clock.now += 1000
+  fns.handleNetwork(netDev(100, 2500))
+  assert.deepEqual([scope.networkDownBps, scope.networkUpBps], [2000, 500])
+  clock.now += 1000
+  fns.handleNetwork(netDev(1100, 0))
+  assert.deepEqual([scope.networkDownBps, scope.networkUpBps], [2000, 500])
+  assert.equal(scope.networkDownHistory.length, 1)
+  assert.equal(scope.networkUpHistory.length, 1)
+})
+
+test("a counter reset on one side of the disk keeps the previous rates", () => {
+  const { fns, scope, clock } = metrics()
+  fns.handleDisk(diskStats(10, 10))
+  clock.now += 1000
+  fns.handleDisk(diskStats(20, 12))
+  assert.deepEqual([scope.diskReadBps, scope.diskWriteBps], [5120, 1024])
+  clock.now += 1000
+  fns.handleDisk(diskStats(5, 20))
+  assert.deepEqual([scope.diskReadBps, scope.diskWriteBps], [5120, 1024])
+  clock.now += 1000
+  fns.handleDisk(diskStats(15, 0))
+  assert.deepEqual([scope.diskReadBps, scope.diskWriteBps], [5120, 1024])
 })
