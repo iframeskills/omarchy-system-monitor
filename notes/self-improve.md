@@ -249,6 +249,32 @@ If one step waits for another, the test fails, so it needs no time limit of 5%.
 It also makes sure that `make test` fails and shows the output when a step fails, and that the file length report alone cannot fail it.
 Three deliberate changes made it fail: no parallel jobs, a smoke test that waits for the unit tests, and a missing step.
 
+## Slice 9: the smoke test does not wait for the end of the theme fade
+
+Timestamps inside the smoke test explained the time that slice 8 left open.
+After the daemon state arrived, the test did nothing for about 99 ms, because it waited for the end of the 160 ms theme fade.
+The QML cache is not the cause: an empty cache, a filled cache and no cache gave the same time (about 360, 348 and 363 ms).
+
+The widget now loads with a first palette, and the new palette fades in while the test opens the popup and applies the fan curve.
+The test goes on when the fade is 25% complete, which is already true when the daemon state arrives.
+
+Old and new ran in turn, 15 times each, with a load average of 13 to 19.
+
+| Measure | Before | After |
+|---|---|---|
+| Idle time after the daemon state | 98 to 99 ms (3 runs) | 2 to 8 ms (30 runs) |
+| `tests/qml-smoke.test.sh`, median | 383 ms | 299 ms |
+| `make test`, median | 397 ms | 304 ms |
+| `make test`, fastest to slowest | 385 to 611 ms | 289 to 460 ms |
+
+No test was removed.
+The old check accepted each fade that ended within 10 s.
+The new one checks that the fade starts at the old color, moves on the line to the new color, and is fast enough.
+
+The idle time must stay below 50 ms in the fastest of up to three runs, which locks the gain in.
+Seven deliberate bugs made the test fail: no fade on one color or the other, a fade of 1,600 ms, a fade to a wrong color, two colors that ignore the palette, and a color from the wrong source.
+30 repeat runs of `make test` passed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -257,5 +283,5 @@ Three deliberate changes made it fail: no parallel jobs, a smoke test that waits
 
 - After the first open, the closed popup still updates its tiles, the sensor rows and the fan rows on each sample. They use functions of `Panel.qml` that the bar also uses, and the tile meters animate, so a held value would move them at each open.
 - When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
-- The QML smoke test (about 0.37 s) now sets the time of `make test`. An empty offscreen Quickshell takes about 0.06 s, and the part from load to the applied fan curve takes 0.15 to 0.18 s. The other 0.13 s or more is not explained yet. Each run starts with an empty `XDG_CACHE_HOME`, so find out first if Quickshell compiles all QML files again.
+- The QML smoke test (about 0.30 s) still sets the time of `make test`. Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, the first readings about 35 ms, the first open about 25 ms, the checks at the end about 45 ms, and the exit about 20 ms.
 - The disk part of `discover-sensors.sh` has no fixture test, because it always reads `/sys/class/block`. It must leave out partitions and loop, ram, zram, floppy and optical devices.

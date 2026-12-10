@@ -7,7 +7,9 @@ ShellRoot {
 
   readonly property var curveInputs: ({ "Low W": 12, "High W": 40, "Min RPM": 1500, "Max RPM": 4000, "Floor RPM": 800 })
   readonly property var fixtureTexts: ["Heatpipe Power", "21.5 W", "Fan 1", "2417 RPM", "37%", "52°C"]
+  readonly property var firstPalette: ({ yellow: "#0000ff", red: "#ff0000" })
   readonly property var themePalette: ({ yellow: "#ffcc00", red: "#ff0000" })
+  readonly property real provenFade: 0.25
   property var metrics: null
   property bool opened: false
   property bool applied: false
@@ -16,6 +18,7 @@ ShellRoot {
   property int openObjects: 0
   property double openMs: 0
   property double readyMs: 0
+  property double idleMs: 0
   property double loadStartMs: 0
   readonly property int objectsPerCoreCell: 3
 
@@ -85,9 +88,24 @@ ShellRoot {
     return findAll(loader.item, function(node) { return node.text === text && node.font !== undefined })[0]
   }
 
-  function themeFadeEnded() {
-    var colors = findAll(loader.item, function(node) { return node.critical !== undefined && node.normal !== undefined })[0]
-    return String(colors.critical) === themePalette.red && String(colors.warning) === themePalette.yellow
+  function segmentColors() {
+    return findAll(loader.item, function(node) { return node.critical !== undefined && node.normal !== undefined })[0]
+  }
+
+  function startThemeFade() {
+    loader.item.themePalette = themePalette
+    return String(segmentColors().warning) === firstPalette.yellow ? "" : "theme-change-did-not-fade-after-load " + segmentColors().warning
+  }
+
+  function fadeState() {
+    var from = Qt.color(firstPalette.yellow)
+    var to = Qt.color(themePalette.yellow)
+    var now = segmentColors().warning
+    var progress = (now.r - from.r) / (to.r - from.r)
+    var onTheWay = ["g", "b"].every(function(part) {
+      return Math.abs(now[part] - from[part] - progress * (to[part] - from[part])) < 0.02
+    })
+    return { progress: progress, fault: onTheWay ? "" : "theme-fade-to-a-wrong-color " + now }
   }
 
   function probeMeterFill() {
@@ -214,7 +232,7 @@ ShellRoot {
     var tooltipFault = hoverFault("Both") || hoverFault("Icon")
     if (tooltipFault !== "") { report(tooltipFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " openMs=" + openMs + " readyMs=" + readyMs)
+      + " openMs=" + openMs + " readyMs=" + readyMs + " idleMs=" + idleMs)
   }
 
   function applyCurve() {
@@ -268,14 +286,15 @@ ShellRoot {
       var found = shell.findAll(item, function(node) { return typeof node.runFanctl === "function" })
       if (found.length !== 1) { shell.report("metrics-objects " + found.length); return }
       shell.metrics = found[0]
-      item.themePalette = shell.themePalette
+      var fadeFault = shell.startThemeFade()
+      if (fadeFault !== "") { shell.report(fadeFault); return }
       poll.start()
     }
   }
 
   Component.onCompleted: {
     loadStartMs = Date.now()
-    loader.source = "file://" + Quickshell.env("SMOKE_PLUGIN_DIR") + "/Panel.qml"
+    loader.setSource("file://" + Quickshell.env("SMOKE_PLUGIN_DIR") + "/Panel.qml", { themePalette: firstPalette })
   }
 
   Timer {
@@ -289,7 +308,11 @@ ShellRoot {
         shell.applyCurve()
       } else if (shell.metrics.fanStatus !== null) {
         if (shell.readyMs === 0) shell.readyMs = Date.now() - shell.loadStartMs
-        if (shell.themeFadeEnded()) shell.finish()
+        var fade = shell.fadeState()
+        if (fade.fault !== "") { shell.report(fade.fault); return }
+        if (fade.progress < shell.provenFade) return
+        shell.idleMs = Date.now() - shell.loadStartMs - shell.readyMs
+        shell.finish()
       }
     }
   }
@@ -297,6 +320,6 @@ ShellRoot {
   Timer {
     interval: 10000
     running: true
-    onTriggered: shell.report(shell.applied ? "no-daemon-state-or-theme-colors-after-apply" : "no-live-data")
+    onTriggered: shell.report(shell.applied ? "no-daemon-state-or-theme-fade-after-apply" : "no-live-data")
   }
 }
