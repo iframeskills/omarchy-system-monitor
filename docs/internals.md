@@ -48,6 +48,11 @@ that point, so a label from the configuration cannot become HTML. For the
 same reason, the capacity row label sets `textFormat: Text.PlainText`,
 because a mount path from `df` can contain markup.
 
+The shell reads the tooltip text once, when the pointer enters the widget.
+`hoverTooltipText` thus gives an empty text until then, because each sample changes about 12 readings and each change built the text again.
+`WidgetButton` sets `tooltipHovered` before it asks for the text, so the first tooltip is complete.
+If an Omarchy version has no `tooltipHovered`, the text is always built.
+
 ## Chart scale
 
 `peakValue` gives the peak of a rolling history window. The panel pins the

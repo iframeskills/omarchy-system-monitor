@@ -66,7 +66,7 @@ Keep the evidence folder.
 - `qmllint` reports about 200 warnings at commit 9e9aac2, because it cannot resolve the
   `qs.Commons` and `qs.Ui` imports of the Omarchy shell. Compare counts; do not demand zero.
 - `tests/qml-smoke.test.sh` loads the plugin in a second, offscreen Quickshell with fixture sensors
-  and a fake `sudo`, opens the popup and clicks Apply. The look of the widget, the other clicks and the `R`/`B` keys
+  and a fake `sudo`, opens the popup, clicks Apply and moves a pointer over the widget for its tooltip. The look of the widget, the other clicks and the `R`/`B` keys
   are not driven. A UI change needs a manual check by the user after `omarchy restart shell` with
   the plugin linked.
 - Fan control (`sudo -n /usr/local/bin/asahi-fanctl`) and the `macsmc_hwmon` platform sensors

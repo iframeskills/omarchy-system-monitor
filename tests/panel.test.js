@@ -11,10 +11,11 @@ const FUNCTIONS = [
   "headlineTempText", "temperatureSourceLabel", "temperatureBandMeter", "fanRpmText",
   "fansSummaryText", "gpuVramPercent", "shortDiskName", "diskLabelText", "mountBasename",
   "mountLabel", "levelColor", "stressColor", "barSegments", "barLabel", "cycleBarMode",
-  "isPrimaryPlatformSensor", "visiblePlatformSensors", "hiddenPlatformSensorCount"
+  "isPrimaryPlatformSensor", "visiblePlatformSensors", "hiddenPlatformSensorCount",
+  "gpuTemperatureText", "gpuVramDetail", "tooltipText", "hoverTooltipText"
 ]
 
-const BINDINGS = ["alarmThresholds", "warningThreshold", "criticalThreshold", "hasGpuUsage", "hasGpuVram"]
+const BINDINGS = ["alarmThresholds", "warningThreshold", "criticalThreshold", "hasGpuUsage", "hasGpuTemperature", "hasGpuVram", "hasGpu"]
 
 const STRESS_COLORS = { normal: "foreground", warning: "stress-warning", critical: "stress-critical" }
 
@@ -22,11 +23,12 @@ function panel(metrics, overrides) {
   const state = Object.assign({
     root: { muted: "muted", urgent: "urgent", warningColor: "warning", accent: "accent", foreground: "foreground", showAllPlatformSensors: false },
     metrics: Object.assign({
-      cpuPercent: -1, memoryPercent: -1, gpuPercent: -1, cpuTemperature: -1, heatpipeWatts: -1,
+      cpuPercent: -1, memoryPercent: -1, gpuPercent: -1, cpuTemperature: -1, gpuTemperature: -1, heatpipeWatts: -1,
       hottestPlatformTemp: -1, hottestPlatformSensor: null, gpuVramTotal: 0, gpuVramUsed: -1,
       loadOne: -1, loadFive: -1, loadFifteen: -1, fansManual: false, fanMode: "auto",
       fanCtlAvailable: true, fanControlUnlocked: true, fanStatus: null, diskDevices: [],
-      extraFilesystems: [], platformSensors: [], hasPlatformSensors: false
+      extraFilesystems: [], platformSensors: [], hasPlatformSensors: false, fans: [], activeInterface: "",
+      networkDownBps: -1, networkUpBps: -1, diskReadBps: -1, diskWriteBps: -1
     }, metrics),
     button: { vertical: false },
     barMode: "Adaptive",
@@ -182,6 +184,41 @@ test("tooltip temperature prefers the cpu, then heatpipe watts, then the warmest
   assert.equal(panel({ heatpipeWatts: 9, hottestPlatformTemp: 40 }).fns.headlineTempText(), "heat 9.0 W")
   assert.equal(panel({ hottestPlatformTemp: 40 }).fns.headlineTempText(), "warmest 40°C")
   assert.equal(panel().fns.headlineTempText(), "—")
+})
+
+const TOOLTIP_HINT = "Right-click cycles display · Middle-click opens btop"
+
+test("tooltip lists every reading and escapes the interface name", () => {
+  const { fns } = panel({
+    cpuPercent: 12, memoryPercent: 34, cpuTemperature: 56, gpuPercent: 7, gpuTemperature: 48,
+    gpuVramTotal: 8 * GiB, gpuVramUsed: 2 * GiB, fans: [{ rpm: 2417.4 }, { rpm: -1 }],
+    loadOne: 1, loadFive: 2, loadFifteen: 3, activeInterface: "<b>eth0</b>",
+    networkDownBps: 2048, networkUpBps: 1024, diskReadBps: 0, diskWriteBps: 4096
+  })
+  assert.deepEqual(fns.tooltipText().split("\n"), [
+    "CPU 12% · RAM 34% · 56°C",
+    "GPU 7% · 48°C · VRAM 2.0 / 8.0 GiB",
+    "Fans 2417 RPM / — · SMC",
+    "Load 1.00 / 2.00 / 3.00 · &lt;b&gt;eth0&lt;/b&gt;",
+    "Net ↓ 2.0 KiB/s ↑ 1.0 KiB/s",
+    "Disk R 0.0 B/s · W 4.0 KiB/s",
+    TOOLTIP_HINT
+  ])
+})
+
+test("tooltip leaves out the gpu, fan and interface parts that have no reading", () => {
+  assert.deepEqual(panel().fns.tooltipText().split("\n"), [
+    "CPU — · RAM — · —", "Load — / — / —", "Net ↓ — ↑ —", "Disk R — · W —", TOOLTIP_HINT
+  ])
+  assert.equal(panel({ gpuTemperature: 48 }).fns.tooltipText().split("\n")[1], "GPU 48°C")
+  assert.equal(panel({ fans: [{ rpm: 900 }], fansManual: true, fanMode: "boost" }).fns.tooltipText().split("\n")[1], "Fans 900 RPM · boost")
+})
+
+test("tooltip text exists only under the pointer, or always when the shell does not report hover", () => {
+  const { fns } = panel({ cpuPercent: 12 })
+  assert.equal(fns.hoverTooltipText({ tooltipHovered: false }), "")
+  assert.equal(fns.hoverTooltipText({ tooltipHovered: true }), fns.tooltipText())
+  assert.equal(fns.hoverTooltipText({}), fns.tooltipText())
 })
 
 test("fan text shows the target only under manual control", () => {

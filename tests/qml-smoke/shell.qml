@@ -1,4 +1,5 @@
 import QtQuick
+import QtTest
 import Quickshell
 
 ShellRoot {
@@ -131,6 +132,28 @@ ShellRoot {
     return ""
   }
 
+  function buttonsWithTooltip() {
+    return findAll(loader.item, function(node) { return node.tooltipHovered !== undefined && node.visible })
+  }
+
+  function hoverFault(mode) {
+    loader.item.settings = { barMode: mode }
+    var buttons = buttonsWithTooltip()
+    if (buttons.length !== 1) return "hover-buttons-" + mode + " " + buttons.length
+    var button = buttons[0]
+    metrics.cpuPercent = 51
+    if (button.tooltipText !== "") return "tooltip-built-without-hover-" + mode + " " + button.tooltipText
+    fakeBar.shownTooltip = ""
+    pointer.mouseMove(button, button.width / 2, button.height / 2, 0, Qt.NoButton, Qt.NoModifier)
+    if (fakeBar.shownTooltip.indexOf("CPU 51% · RAM ") !== 0) return "hover-tooltip-" + mode + " '" + fakeBar.shownTooltip + "'"
+    if (fakeBar.shownTooltip.indexOf("Right-click cycles display") < 0) return "hover-tooltip-end-" + mode + " '" + fakeBar.shownTooltip + "'"
+    metrics.cpuPercent = 52
+    if (button.tooltipText.indexOf("CPU 52% · RAM ") !== 0) return "hover-tooltip-stale-" + mode + " '" + button.tooltipText + "'"
+    pointer.mouseMove(hoverWindow.contentItem, hoverWindow.width - 1, hoverWindow.height - 1, 0, Qt.NoButton, Qt.NoModifier)
+    if (button.tooltipText !== "") return "tooltip-kept-after-hover-" + mode + " " + button.tooltipText
+    return ""
+  }
+
   function finish() {
     var content = popupContents()[0]
     loader.item.close()
@@ -138,6 +161,13 @@ ShellRoot {
     if (popupContents()[0] !== content) { report("popup-rebuilt-on-reopen"); return }
     var sampleFault = newReadingsFault()
     if (sampleFault !== "") { report(sampleFault); return }
+    loader.item.close()
+    loader.item.bar = fakeBar
+    loader.item.parent = hoverWindow.contentItem
+    loader.item.width = 300
+    loader.item.height = 30
+    var tooltipFault = hoverFault("Both") || hoverFault("Icon")
+    if (tooltipFault !== "") { report(tooltipFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
       + " openMs=" + openMs + " readyMs=" + readyMs)
   }
@@ -163,6 +193,28 @@ ShellRoot {
     metrics.fanStatus = null
     apply.clicked()
   }
+
+  QtObject {
+    id: fakeBar
+    property string shownTooltip: ""
+    property color barForeground: "white"
+    property color urgent: "red"
+    property string fontFamily: "monospace"
+    property bool vertical: false
+    property int barSize: 30
+    property bool foregroundAnimationEnabled: true
+    function showTooltip(target, text) { shownTooltip = text }
+    function hideTooltip(target) { shownTooltip = "" }
+  }
+
+  Window {
+    id: hoverWindow
+    width: 400
+    height: 200
+    visible: true
+  }
+
+  TestEvent { id: pointer }
 
   Loader {
     id: loader

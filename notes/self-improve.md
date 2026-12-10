@@ -111,6 +111,34 @@ The checks in `tests/qml-smoke.test.sh` that lock the gain in:
 
 Eight deliberate bugs made the test fail: an array as the model in each of the four places, a meter that animates, a color that fades at a threshold, a theme change without a fade, and cells that ignore their reading.
 
+## Slice 4: the tooltip text builds only under the pointer
+
+Both bar buttons built the full tooltip text each time one of its readings changed, also the hidden button and also without a pointer near the widget.
+The shell reads the text only when the pointer enters a button.
+The text is now empty until the pointer is over the button.
+
+A temporary script ran about 95 samples, 70 ms apart, offscreen and without a window, in each state of the widget.
+Old and new ran in turn, four times each, with a load average of 10 to 18.
+
+| Median for one sample | Before | After |
+|---|---|---|
+| Tooltip texts built without a pointer | about 12.7 | 0 |
+| CPU time before the first open | 1.46 ms | 1.05 ms |
+| CPU time with the popup closed after an open | 2.11 ms | 1.55 ms |
+| CPU time with the popup open | 1.79 ms | 1.74 ms |
+
+All runs before the first open are faster than before (0.89 to 1.11 ms, and 1.27 to 1.95 ms).
+The runs of the two other states overlap, so the number of built texts is the firm result there.
+`qmllint` gives 545 warnings before and after.
+
+The checks that lock the gain in:
+
+- `tests/qml-smoke.test.sh` puts the widget in an offscreen window with a small bar object and moves a simulated pointer over it, in Both mode and in Icon mode.
+  The text must be empty without the pointer, complete when the button asks for the tooltip, live under the pointer, and empty again after it leaves.
+- `tests/panel.test.js` now covers all lines of the tooltip, which had no test, and the fallback for a shell without `tooltipHovered`.
+
+Four deliberate bugs made the smoke test fail: the old text on the icon button, the hover state of the wrong button, and two kinds of always empty text.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.

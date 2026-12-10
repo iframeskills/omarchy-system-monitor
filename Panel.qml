@@ -398,6 +398,10 @@ Panel {
     return lines.join("\n")
   }
 
+  function hoverTooltipText(target) {
+    return target.tooltipHovered === false ? "" : tooltipText()
+  }
+
   function cycleBarMode() {
     var modes = hasGpuUsage
       ? ["Adaptive", "CPU", "Memory", "GPU", "Temp", "Both", "Icon"]
@@ -499,7 +503,7 @@ Panel {
     foreground: segmented ? "transparent" : root.foreground
     active: !segmented && (root.warning || root.critical)
     activeColor: root.critical ? root.urgent : root.warningColor
-    tooltipText: root.tooltipText()
+    tooltipText: root.hoverTooltipText(button)
     onPressed: function(buttonCode) { root.barPressed(buttonCode) }
   }
 
@@ -557,7 +561,7 @@ Panel {
     text: root.heroGlyph
     active: root.warning || root.critical
     activeColor: root.critical ? root.urgent : root.warningColor
-    tooltipText: root.tooltipText()
+    tooltipText: root.hoverTooltipText(iconButton)
     onPressed: function(buttonCode) { root.barPressed(buttonCode) }
   }
 
