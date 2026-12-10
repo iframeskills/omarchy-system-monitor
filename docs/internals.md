@@ -184,7 +184,7 @@ Fan control uses the `asahi-fanctl` helper and its `asahi-fand` daemon.
   stays, transparent, so the widget keeps its size and click area.
 - A separator on the left divides the widget from the workspaces.
 
-## Panel.qml and MonitorPopup.qml: thermal headline and sensors
+## Panel.qml and MonitorContent.qml: thermal headline and sensors
 
 - With a package sensor, the HEAT tile shows that temperature. Apple
   Silicon has no die temperature, and the warmest exposed sensor is a
@@ -214,7 +214,16 @@ Fan control uses the `asahi-fanctl` helper and its `asahi-fand` daemon.
   charts and fan section. `fittedContentHeight` still shrinks to the screen
   and the content.
 
-## MonitorPopup.qml: layout and components
+## MonitorPopup.qml: first open
+
+`MonitorPopup.qml` is the popup window and `MonitorContent.qml` is all that it shows.
+A `Loader` builds the content on the first open, because the closed content cost about half of the load time, the memory and the CPU time of each sample.
+`buildContent` runs before the popup opens, so the popup never opens empty.
+The content stays loaded after that, so the scroll position and an unsaved fan curve survive a close.
+
+The plugin has its own `Loader` and does not use the `content` property of the Omarchy `KeyboardPanel`, because the first Omarchy 4 releases may not have that property.
+
+## MonitorContent.qml: layout and components
 
 - The GPU row is hidden when no card has a reading, so those machines keep
   the three-tile layout.

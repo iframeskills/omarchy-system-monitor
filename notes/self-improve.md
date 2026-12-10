@@ -41,9 +41,43 @@ The limits that lock the gain in:
   The usual time is 160 ms.
   A 5% limit on time is not possible here: 40 runs of the same code took 157 to 620 ms because of other work on the machine.
 
+## Slice 2: the popup content builds on the first open
+
+The closed popup held all its objects from the start of the shell, and each sample updated all their bindings.
+`MonitorPopup.qml` now loads `MonitorContent.qml` on the first open and keeps it after that.
+
+A temporary offscreen script measured the CPU time of the main thread from `/proc/self/schedstat`, with 300 samples in each of five runs.
+Both versions ran one after the other on a busy machine, with a load average of up to 55.
+
+| Measure (median) | Before | After |
+|---|---|---|
+| CPU time to load the widget | 57.8 ms | 29.3 ms |
+| Memory that the load adds | 13,968 KiB | 10,564 KiB |
+| CPU time of one sample before the first open | 3.52 ms | 1.76 ms |
+| Objects before the first open, without the core cells | 384 | 67 |
+| CPU time of the first open | 0.59 ms | 28.8 ms |
+| CPU time of the next opens | 0.05 to 0.16 ms | 0.04 to 0.11 ms |
+| CPU time of one sample after the first open | 3.48 ms | 3.29 ms |
+
+The first open now builds the content, which the 100 ms felt limit allows.
+
+In a nested Hyprland session with the real `KeyboardPanel`, the old and the new version gave the same popup size, keyboard focus, arrow keys, Escape and reopen.
+The screenshots show the same layout.
+
+The limits in `tests/qml-smoke.test.sh` that lock the gain in:
+
+- At most 70 objects before the first open, which is 5% above 67.
+- At most 404 objects after the first open, which is 5% above 385. This replaces the limit of 403 from slice 1.
+- The first open must take less than 100 ms in the fastest of up to three runs. The usual time is 20 ms.
+- A close and a reopen must keep the same content object.
+
+Three deliberate bugs made the test fail: content at load, content that is removed on close, and an open that does not build the content.
+
+## Not worth a change
+
+- `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
+
 ## Next candidates
 
-- `Panel.qml` calls `metrics.sample()` in `onOpenedChanged`, and `Metrics.qml` samples again in `onPanelOpenChanged`, so opening reads every file twice.
-- The popup builds its objects and updates its bindings on each sample while it is closed. Measure this cost first.
+- After the first open, the closed popup still costs about half of each sample. `metrics.perCore` is a new list each time, so the `Repeater` of the core cells builds all its cells again. Measure this first.
 - `tests/discovery.test.sh` runs the discovery script again for each expectation on the same fixture.
-- No test measures the time from a click on the widget to the open popup. The felt limit is 100 ms.

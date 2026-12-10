@@ -39,7 +39,7 @@ All three exit 0 from the repo root, so the checkout is the build you mean to pr
    - `Metrics.js` parsers over the real `/proc/stat` (two samples 0.5 s apart), `/proc/meminfo`,
      `/proc/loadavg`, `/proc/uptime`, `/proc/net/route`, `/proc/net/dev`, the discovery output
      and the `df` output, written as `model.json`.
-   - `qmllint` over the six QML files, with the count of `Warning:` lines.
+   - `qmllint` over the QML files, with the count of `Warning:` lines.
 3. For a behaviour-neutral change, run `sample.sh` on the base commit and on the change, and
    compare. `discovery.tsv` must be identical, `model.json` must have the same keys and the same
    discovery paths (live numbers differ), and the qmllint warning count must not rise.
@@ -66,7 +66,7 @@ Keep the evidence folder.
 - `qmllint` reports about 200 warnings at commit 9e9aac2, because it cannot resolve the
   `qs.Commons` and `qs.Ui` imports of the Omarchy shell. Compare counts; do not demand zero.
 - `tests/qml-smoke.test.sh` loads the plugin in a second, offscreen Quickshell with fixture sensors
-  and a fake `sudo`, and clicks Apply. The look of the widget, the other clicks and the `R`/`B` keys
+  and a fake `sudo`, opens the popup and clicks Apply. The look of the widget, the other clicks and the `R`/`B` keys
   are not driven. A UI change needs a manual check by the user after `omarchy restart shell` with
   the plugin linked.
 - Fan control (`sudo -n /usr/local/bin/asahi-fanctl`) and the `macsmc_hwmon` platform sensors

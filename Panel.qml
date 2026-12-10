@@ -445,6 +445,7 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
+      panel.buildContent()
       cursorActive = false
       selectedIndex = 0
       metrics.sample()

@@ -4,8 +4,12 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 shell_dir="${OMARCHY_SHELL_DIR:-/usr/share/omarchy/shell}"
 
-object_baseline=384
-object_limit=$(( object_baseline * 105 / 100 ))
+closed_baseline=67
+closed_limit=$(( closed_baseline * 105 / 100 ))
+open_baseline=385
+open_limit=$(( open_baseline * 105 / 100 ))
+open_limit_ms=100
+ready_limit_ms=1000
 
 if ! command -v quickshell >/dev/null 2>&1 || [[ ! -d "$shell_dir/Ui" ]]; then
   printf 'FAIL: the smoke test needs quickshell and the Omarchy shell in %s\n' "$shell_dir"
@@ -54,11 +58,11 @@ run_shell() {
     timeout 30 quickshell -p "$work/config" >"$work/log.txt" 2>&1
 }
 
-ready_limit_ms=1000
+result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) openMs=([0-9]+) readyMs=([0-9]+)$'
 for attempt in 1 2 3; do
   run_shell
   report="$(grep -o 'SMOKE .*' "$work/log.txt" | head -1)"
-  [[ "$report" =~ readyMs=([0-9]+)$ ]] && (( BASH_REMATCH[1] >= ready_limit_ms )) || break
+  [[ "$report" =~ $result ]] && (( BASH_REMATCH[3] >= open_limit_ms || BASH_REMATCH[4] >= ready_limit_ms )) || break
 done
 
 failures=0
@@ -67,11 +71,15 @@ fail() {
   failures=$((failures + 1))
 }
 
-if [[ "$report" =~ ^SMOKE\ clicked\ objects=([0-9]+)\ readyMs=([0-9]+)$ ]]; then
-  objects="${BASH_REMATCH[1]}"
-  ready_ms="${BASH_REMATCH[2]}"
-  (( objects <= object_limit )) || fail "the test visited $objects popup objects besides the core cells, the limit is $object_limit (5% above the baseline $object_baseline)"
-  (( ready_ms < ready_limit_ms )) || fail "in $attempt runs the popup needed $ready_ms ms from load to the applied fan curve, the limit is $ready_limit_ms ms"
+if [[ "$report" =~ $result ]]; then
+  closed_objects="${BASH_REMATCH[1]}"
+  open_objects="${BASH_REMATCH[2]}"
+  open_ms="${BASH_REMATCH[3]}"
+  ready_ms="${BASH_REMATCH[4]}"
+  (( closed_objects <= closed_limit )) || fail "the widget has $closed_objects objects before the first open, the limit is $closed_limit (5% above the baseline $closed_baseline)"
+  (( open_objects <= open_limit )) || fail "the open widget has $open_objects objects besides the core cells, the limit is $open_limit (5% above the baseline $open_baseline)"
+  (( open_ms < open_limit_ms )) || fail "in $attempt runs the first open needed $open_ms ms, the limit is $open_limit_ms ms"
+  (( ready_ms < ready_limit_ms )) || fail "in $attempt runs the widget needed $ready_ms ms from load to the applied fan curve, the limit is $ready_limit_ms ms"
 else
   fail "the popup did not reach the applied fan curve: $report"
 fi
@@ -87,4 +95,4 @@ if (( failures > 0 )); then
   sed 's/\x1b\[[0-9;]*m//g' "$work/log.txt" | tail -40
   exit 1
 fi
-printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects, %s ms)\n' "$objects" "$ready_ms"
+printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, first open %s ms, all %s ms)\n' "$closed_objects" "$open_objects" "$open_ms" "$ready_ms"

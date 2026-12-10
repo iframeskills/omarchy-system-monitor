@@ -7,8 +7,13 @@ ShellRoot {
   readonly property var curveInputs: ({ "Low W": 12, "High W": 40, "Min RPM": 1500, "Max RPM": 4000, "Floor RPM": 800 })
   readonly property var fixtureTexts: ["Heatpipe Power", "21.5 W", "Fan 1", "2417 RPM", "37%", "52°C"]
   property var metrics: null
+  property bool opened: false
   property bool applied: false
   property int visits: 0
+  property int closedObjects: 0
+  property int openObjects: 0
+  property double openMs: 0
+  property double readyMs: 0
   property double loadStartMs: 0
   readonly property int objectsPerCoreCell: 3
 
@@ -50,11 +55,39 @@ ShellRoot {
       && metrics.fans.length === 1 && metrics.fans[0].rpm >= 0 && metrics.fanStatus !== null
   }
 
+  function countObjects() {
+    visits = 0
+    findAll(loader.item, function(node) { return false })
+    return visits - metrics.perCore.length * (opened ? objectsPerCoreCell : 0)
+  }
+
+  function openPanel() {
+    closedObjects = countObjects()
+    var openStartMs = Date.now()
+    loader.item.open()
+    openMs = Date.now() - openStartMs
+    opened = true
+    openObjects = countObjects()
+    if (popupContents().length !== 1) report("popup-contents " + popupContents().length)
+  }
+
+  function popupContents() {
+    return findAll(loader.item, function(node) { return typeof node.applyFanCurve === "function" })
+  }
+
+  function finish() {
+    var content = popupContents()[0]
+    loader.item.close()
+    loader.item.open()
+    if (popupContents()[0] !== content) { report("popup-rebuilt-on-reopen"); return }
+    report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
+      + " openMs=" + openMs + " readyMs=" + readyMs)
+  }
+
   function applyCurve() {
     var apply = null
     var filled = 0
     var texts = new Set()
-    visits = 0
     findAll(loader.item, function(node) {
       if (typeof node.text === "string") texts.add(node.text)
       if (node.text === "Apply" && typeof node.clicked === "function") apply = node
@@ -94,11 +127,13 @@ ShellRoot {
     interval: 10
     repeat: true
     onTriggered: {
-      if (!shell.applied) {
-        if (shell.liveDataArrived()) shell.applyCurve()
+      if (!shell.opened) {
+        if (shell.liveDataArrived()) shell.openPanel()
+      } else if (!shell.applied) {
+        shell.applyCurve()
       } else if (shell.metrics.fanStatus !== null) {
-        shell.report("clicked objects=" + (shell.visits - shell.metrics.perCore.length * shell.objectsPerCoreCell)
-          + " readyMs=" + (Date.now() - shell.loadStartMs))
+        shell.readyMs = Date.now() - shell.loadStartMs
+        shell.finish()
       }
     }
   }
