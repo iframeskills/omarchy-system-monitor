@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import qs.Commons
@@ -16,15 +18,8 @@ PanelKeyCatcher {
     live: content.root.opened
   }
 
-  function applyFanCurve() {
-    metrics.runFanctl([
-      "curve",
-      String(loWField.field.value),
-      String(hiWField.field.value),
-      String(rpmMinField.field.value),
-      String(rpmMaxField.field.value),
-      String(floorField.field.value)
-    ])
+  function applyFanCurve(fields) {
+    metrics.runFanctl(["curve"].concat(fields.map(function(numberField) { return String(numberField.field.value) })))
   }
 
   onCloseRequested: root.close()
@@ -151,244 +146,252 @@ PanelKeyCatcher {
 
       }
 
-      Column {
-        id: sensorSection
-        readonly property var sensors: root.visiblePlatformSensors()
+      BuiltWhenNeeded {
         width: parent.width
-        spacing: Style.space(6)
-        visible: metrics.hasPlatformSensors
+        needed: metrics.hasPlatformSensors
 
-        SectionHeading {
-          title: "SENSORS"
-          value: root.sensorSummaryText()
+        sourceComponent: Column {
+          id: sensorSection
+          readonly property var sensors: root.visiblePlatformSensors()
+          spacing: Style.space(6)
+
+          SectionHeading {
+            title: "SENSORS"
+            value: root.sensorSummaryText()
+          }
+
+          Item {
+            width: parent.width
+            height: Style.space(54)
+            visible: shown.thermalHistory.length > 1
+
+            Sparkline {
+              anchors.fill: parent
+              points: shown.thermalHistory
+              lineColor: root.accent
+              fillColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
+              gridColor: root.chartGrid
+              fixedMaximum: Math.max(shown.thermalPeak, 0.001)
+            }
+
+            Text {
+              anchors.left: parent.left
+              anchors.top: parent.top
+              text: metrics.thermalHeadline >= 0
+                ? metrics.thermalHeadline.toFixed(1) + " " + metrics.thermalHeadlineUnit
+                : ""
+              textFormat: Text.PlainText
+              color: root.foreground
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+              font.bold: true
+            }
+
+            Text {
+              anchors.right: parent.right
+              anchors.top: parent.top
+              text: shown.thermalPeak > 0
+                ? "peak " + (shown.thermalPeak >= 100
+                    ? Math.round(shown.thermalPeak)
+                    : shown.thermalPeak.toFixed(1)) + " " + metrics.thermalHeadlineUnit
+                : ""
+              textFormat: Text.PlainText
+              color: root.muted
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          Repeater {
+            model: sensorSection.sensors.length
+
+            SensorRow {
+              required property int index
+              readonly property var sensor: sensorSection.sensors[index] || ({ label: "", kind: "", value: -1 })
+              label: sensor.label
+              value: root.sensorValueText(sensor)
+              meter: sensor.kind === "temp" ? root.temperatureBandMeter(sensor.value) : -1
+              meterColor: root.levelColor(sensor.value, 85, 95)
+            }
+          }
+
+          Button {
+            visible: root.hiddenPlatformSensorCount() > 0 || root.showAllPlatformSensors
+            width: parent.width
+            text: root.showAllPlatformSensors
+              ? "Show fewer sensors"
+              : ("Show all sensors · " + root.hiddenPlatformSensorCount() + " more")
+            foreground: root.foreground
+            accent: root.accent
+            fontFamily: root.fontFamily
+            fontSize: Style.font.caption
+            onClicked: root.showAllPlatformSensors = !root.showAllPlatformSensors
+          }
         }
+      }
 
-        Item {
-          width: parent.width
-          height: Style.space(54)
-          visible: shown.thermalHistory.length > 1
+      BuiltWhenNeeded {
+        width: parent.width
+        needed: metrics.hasPlatformSensors
 
-          Sparkline {
-            anchors.fill: parent
-            points: shown.thermalHistory
-            lineColor: root.accent
-            fillColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
-            gridColor: root.chartGrid
-            fixedMaximum: Math.max(shown.thermalPeak, 0.001)
+        sourceComponent: Column {
+          spacing: Style.space(6)
+
+          SectionHeading {
+            title: "FANS"
+            value: root.fansSummaryText()
+          }
+
+          Repeater {
+            model: metrics.fans.length
+
+            FanRow {
+              root: content.root
+              required property int index
+              readonly property var fan: metrics.fans[index] || ({ label: "", rpm: -1, target: -1, min: NaN, max: NaN })
+              label: fan.label
+              rpmText: root.fanRpmText(fan)
+              rangeText: (isFinite(fan.min) && isFinite(fan.max)
+                ? Math.round(fan.min) + "–" + Math.round(fan.max) + " RPM" : "")
+              manual: metrics.fansManual
+            }
           }
 
           Text {
-            anchors.left: parent.left
-            anchors.top: parent.top
-            text: metrics.thermalHeadline >= 0
-              ? metrics.thermalHeadline.toFixed(1) + " " + metrics.thermalHeadlineUnit
-              : ""
+            visible: metrics.fanCtlError !== ""
+            width: parent.width
+            text: metrics.fanCtlError
             textFormat: Text.PlainText
-            color: root.foreground
+            color: root.urgent
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
-            font.bold: true
+            wrapMode: Text.WordWrap
           }
 
           Text {
-            anchors.right: parent.right
-            anchors.top: parent.top
-            text: shown.thermalPeak > 0
-              ? "peak " + (shown.thermalPeak >= 100
-                  ? Math.round(shown.thermalPeak)
-                  : shown.thermalPeak.toFixed(1)) + " " + metrics.thermalHeadlineUnit
-              : ""
+            visible: !metrics.fanCtlAvailable
+            width: parent.width
+            text: "Fan control requires the asahi-fanctl helper (see README)"
             textFormat: Text.PlainText
             color: root.muted
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
-          }
-        }
-
-        Repeater {
-          model: sensorSection.sensors.length
-
-          SensorRow {
-            required property int index
-            readonly property var sensor: sensorSection.sensors[index] || ({ label: "", kind: "", value: -1 })
-            label: sensor.label
-            value: root.sensorValueText(sensor)
-            meter: sensor.kind === "temp" ? root.temperatureBandMeter(sensor.value) : -1
-            meterColor: root.levelColor(sensor.value, 85, 95)
-          }
-        }
-
-        Button {
-          visible: root.hiddenPlatformSensorCount() > 0 || root.showAllPlatformSensors
-          width: parent.width
-          text: root.showAllPlatformSensors
-            ? "Show fewer sensors"
-            : ("Show all sensors · " + root.hiddenPlatformSensorCount() + " more")
-          foreground: root.foreground
-          accent: root.accent
-          fontFamily: root.fontFamily
-          fontSize: Style.font.caption
-          onClicked: root.showAllPlatformSensors = !root.showAllPlatformSensors
-        }
-      }
-
-      Column {
-        width: parent.width
-        spacing: Style.space(6)
-        visible: metrics.hasPlatformSensors
-
-        SectionHeading {
-          title: "FANS"
-          value: root.fansSummaryText()
-        }
-
-        Repeater {
-          model: metrics.fans.length
-
-          FanRow {
-            root: content.root
-            required property int index
-            readonly property var fan: metrics.fans[index] || ({ label: "", rpm: -1, target: -1, min: NaN, max: NaN })
-            label: fan.label
-            rpmText: root.fanRpmText(fan)
-            rangeText: (isFinite(fan.min) && isFinite(fan.max)
-              ? Math.round(fan.min) + "–" + Math.round(fan.max) + " RPM" : "")
-            manual: metrics.fansManual
-          }
-        }
-
-        Text {
-          visible: metrics.fanCtlError !== ""
-          width: parent.width
-          text: metrics.fanCtlError
-          textFormat: Text.PlainText
-          color: root.urgent
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.caption
-          wrapMode: Text.WordWrap
-        }
-
-        Text {
-          visible: !metrics.fanCtlAvailable
-          width: parent.width
-          text: "Fan control requires the asahi-fanctl helper (see README)"
-          textFormat: Text.PlainText
-          color: root.muted
-          font.family: root.fontFamily
-          font.pixelSize: Style.font.caption
-          wrapMode: Text.WordWrap
-        }
-
-        Button {
-          visible: metrics.fanCtlAvailable && !metrics.fanControlUnlocked
-          width: parent.width
-          text: "Enable manual control"
-          foreground: root.foreground
-          accent: root.accent
-          fontFamily: root.fontFamily
-          fontSize: Style.font.bodySmall
-          onClicked: metrics.enableFanControl()
-        }
-
-        ButtonGroup {
-          width: parent.width
-          visible: metrics.fanCtlAvailable
-          foreground: root.foreground
-          accent: root.accent
-          fontFamily: root.fontFamily
-          fontSize: Style.font.caption
-          options: [
-            { value: "auto", label: "Auto" },
-            { value: "quiet", label: "Quiet" },
-            { value: "boost", label: "Boost" },
-            { value: "full", label: "Full" },
-            { value: "custom", label: "Custom" }
-          ]
-          value: metrics.fanMode
-          onChanged: function(selected) { metrics.runFanctl(["mode", selected]) }
-        }
-
-        Column {
-          id: curveEditor
-          width: parent.width
-          spacing: Style.space(4)
-          visible: metrics.fanMode === "custom"
-
-          Row {
-            spacing: Style.space(8)
-
-            NumberField {
-              id: loWField
-              label: "Low W"
-              from: 0
-              to: 60
-              stepSize: 1
-              value: Math.round(metrics.fanCurveLoW)
-              foreground: root.foreground
-              accent: root.accent
-              fontFamily: root.fontFamily
-            }
-
-            NumberField {
-              id: hiWField
-              label: "High W"
-              from: 1
-              to: 100
-              stepSize: 1
-              value: Math.round(metrics.fanCurveHiW)
-              foreground: root.foreground
-              accent: root.accent
-              fontFamily: root.fontFamily
-            }
-
-            NumberField {
-              id: floorField
-              label: "Floor RPM"
-              from: 0
-              to: 6400
-              stepSize: 50
-              value: Math.round(metrics.fanCurveFloorRpm)
-              foreground: root.foreground
-              accent: root.accent
-              fontFamily: root.fontFamily
-            }
+            wrapMode: Text.WordWrap
           }
 
-          Row {
-            spacing: Style.space(8)
+          Button {
+            visible: metrics.fanCtlAvailable && !metrics.fanControlUnlocked
+            width: parent.width
+            text: "Enable manual control"
+            foreground: root.foreground
+            accent: root.accent
+            fontFamily: root.fontFamily
+            fontSize: Style.font.bodySmall
+            onClicked: metrics.enableFanControl()
+          }
 
-            NumberField {
-              id: rpmMinField
-              label: "Min RPM"
-              from: 1200
-              to: 6400
-              stepSize: 50
-              value: Math.round(metrics.fanCurveRpmMin)
-              foreground: root.foreground
-              accent: root.accent
-              fontFamily: root.fontFamily
-            }
+          ButtonGroup {
+            width: parent.width
+            visible: metrics.fanCtlAvailable
+            foreground: root.foreground
+            accent: root.accent
+            fontFamily: root.fontFamily
+            fontSize: Style.font.caption
+            options: [
+              { value: "auto", label: "Auto" },
+              { value: "quiet", label: "Quiet" },
+              { value: "boost", label: "Boost" },
+              { value: "full", label: "Full" },
+              { value: "custom", label: "Custom" }
+            ]
+            value: metrics.fanMode
+            onChanged: function(selected) { metrics.runFanctl(["mode", selected]) }
+          }
 
-            NumberField {
-              id: rpmMaxField
-              label: "Max RPM"
-              from: 1200
-              to: 6400
-              stepSize: 50
-              value: Math.round(metrics.fanCurveRpmMax)
-              foreground: root.foreground
-              accent: root.accent
-              fontFamily: root.fontFamily
-            }
+          BuiltWhenNeeded {
+            width: parent.width
+            needed: metrics.fanMode === "custom"
 
-            Button {
-              anchors.verticalCenter: parent.verticalCenter
-              text: "Apply"
-              foreground: root.foreground
-              accent: root.accent
-              fontFamily: root.fontFamily
-              fontSize: Style.font.bodySmall
-              onClicked: content.applyFanCurve()
+            sourceComponent: Column {
+              spacing: Style.space(4)
+
+              Row {
+                spacing: Style.space(8)
+
+                NumberField {
+                  id: loWField
+                  label: "Low W"
+                  from: 0
+                  to: 60
+                  stepSize: 1
+                  value: Math.round(metrics.fanCurveLoW)
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                }
+
+                NumberField {
+                  id: hiWField
+                  label: "High W"
+                  from: 1
+                  to: 100
+                  stepSize: 1
+                  value: Math.round(metrics.fanCurveHiW)
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                }
+
+                NumberField {
+                  id: floorField
+                  label: "Floor RPM"
+                  from: 0
+                  to: 6400
+                  stepSize: 50
+                  value: Math.round(metrics.fanCurveFloorRpm)
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                }
+              }
+
+              Row {
+                spacing: Style.space(8)
+
+                NumberField {
+                  id: rpmMinField
+                  label: "Min RPM"
+                  from: 1200
+                  to: 6400
+                  stepSize: 50
+                  value: Math.round(metrics.fanCurveRpmMin)
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                }
+
+                NumberField {
+                  id: rpmMaxField
+                  label: "Max RPM"
+                  from: 1200
+                  to: 6400
+                  stepSize: 50
+                  value: Math.round(metrics.fanCurveRpmMax)
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                }
+
+                Button {
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: "Apply"
+                  foreground: root.foreground
+                  accent: root.accent
+                  fontFamily: root.fontFamily
+                  fontSize: Style.font.bodySmall
+                  onClicked: content.applyFanCurve([loWField, hiWField, rpmMinField, rpmMaxField, floorField])
+                }
+              }
             }
           }
         }
@@ -630,6 +633,14 @@ PanelKeyCatcher {
         }
       }
     }
+  }
+
+  component BuiltWhenNeeded: Loader {
+    required property bool needed
+
+    active: false
+    visible: needed
+    onNeededChanged: if (needed) active = true
   }
 
   component SectionHeading: Item {

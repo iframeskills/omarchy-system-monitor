@@ -6,8 +6,12 @@ shell_dir="${OMARCHY_SHELL_DIR:-/usr/share/omarchy/shell}"
 
 closed_baseline=67
 closed_limit=$(( closed_baseline * 105 / 100 ))
-open_baseline=385
+open_baseline=230
 open_limit=$(( open_baseline * 105 / 100 ))
+sensor_baseline=323
+sensor_limit=$(( sensor_baseline * 105 / 100 ))
+curve_baseline=390
+curve_limit=$(( curve_baseline * 105 / 100 ))
 open_limit_ms=100
 ready_limit_ms=1000
 idle_limit_ms=50
@@ -60,7 +64,7 @@ run_shell() {
     timeout 30 quickshell -p "$work/config" >"$work/log.txt" 2>&1
 }
 
-result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) openMs=([0-9]+) openCpuMs=([1-9][0-9]*) readyMs=([0-9]+) readyQueueMs=([0-9]+) idleMs=([0-9]+)$'
+result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) sensorObjects=([0-9]+) curveObjects=([0-9]+) openMs=([0-9]+) openCpuMs=([1-9][0-9]*) readyMs=([0-9]+) readyQueueMs=([0-9]+) idleMs=([0-9]+)$'
 too_slow_to_ready() {
   (( $1 >= ready_limit_ms && $2 * 100 < $1 * starved_percent ))
 }
@@ -69,7 +73,7 @@ for attempt in 1 2 3; do
   run_shell
   report="$(grep -o 'SMOKE .*' "$work/log.txt" | head -1)"
   [[ "$report" =~ $result ]] || break
-  (( BASH_REMATCH[3] >= open_limit_ms || BASH_REMATCH[7] >= idle_limit_ms )) || too_slow_to_ready "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}" || break
+  (( BASH_REMATCH[5] >= open_limit_ms || BASH_REMATCH[9] >= idle_limit_ms )) || too_slow_to_ready "${BASH_REMATCH[7]}" "${BASH_REMATCH[8]}" || break
 done
 
 failures=0
@@ -81,12 +85,16 @@ fail() {
 if [[ "$report" =~ $result ]]; then
   closed_objects="${BASH_REMATCH[1]}"
   open_objects="${BASH_REMATCH[2]}"
-  open_ms="${BASH_REMATCH[3]}"
-  ready_ms="${BASH_REMATCH[5]}"
-  ready_queue_ms="${BASH_REMATCH[6]}"
-  idle_ms="${BASH_REMATCH[7]}"
+  sensor_objects="${BASH_REMATCH[3]}"
+  curve_objects="${BASH_REMATCH[4]}"
+  open_ms="${BASH_REMATCH[5]}"
+  ready_ms="${BASH_REMATCH[7]}"
+  ready_queue_ms="${BASH_REMATCH[8]}"
+  idle_ms="${BASH_REMATCH[9]}"
   (( closed_objects <= closed_limit )) || fail "the widget has $closed_objects objects before the first open, the limit is $closed_limit (5% above the baseline $closed_baseline)"
-  (( open_objects <= open_limit )) || fail "the open widget has $open_objects objects besides the core cells, the limit is $open_limit (5% above the baseline $open_baseline)"
+  (( open_objects <= open_limit )) || fail "without platform sensors the open widget has $open_objects objects besides the core cells, the limit is $open_limit (5% above the baseline $open_baseline)"
+  (( sensor_objects <= sensor_limit )) || fail "with a platform sensor and a fan the open widget has $sensor_objects objects besides the core cells, the limit is $sensor_limit (5% above the baseline $sensor_baseline)"
+  (( curve_objects <= curve_limit )) || fail "with the fan curve editor the open widget has $curve_objects objects besides the core cells, the limit is $curve_limit (5% above the baseline $curve_baseline)"
   (( open_ms < open_limit_ms )) || fail "in $attempt runs the first open needed $open_ms ms besides the wait for a free CPU, the limit is $open_limit_ms ms"
   ! too_slow_to_ready "$ready_ms" "$ready_queue_ms" || fail "in $attempt runs the widget needed $ready_ms ms from load to the applied fan curve and waited only $ready_queue_ms ms of it for a free CPU, the limit is $ready_limit_ms ms"
   (( idle_ms < idle_limit_ms )) || fail "in $attempt runs the test waited $idle_ms ms for nothing but the theme fade, the limit is $idle_limit_ms ms"
@@ -105,4 +113,4 @@ if (( failures > 0 )); then
   sed 's/\x1b\[[0-9;]*m//g' "$work/log.txt" | tail -40
   exit 1
 fi
-printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, first open %s ms, all %s ms with %s ms wait for a free CPU, %s ms idle)\n' "$closed_objects" "$open_objects" "$open_ms" "$ready_ms" "$ready_queue_ms" "$idle_ms"
+printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, %s with sensors, %s with the curve editor, first open %s ms, all %s ms with %s ms wait for a free CPU, %s ms idle)\n' "$closed_objects" "$open_objects" "$sensor_objects" "$curve_objects" "$open_ms" "$ready_ms" "$ready_queue_ms" "$idle_ms"

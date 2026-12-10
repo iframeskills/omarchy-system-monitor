@@ -333,6 +333,50 @@ These deliberate bugs made the new test fail: an open with much work and an open
 The median of `make test` is the same within the noise: 345 ms before and 353 ms after, in 25 pairs.
 No test was removed.
 
+## Slice 12: the popup builds the sensor and fan sections only when they are needed
+
+The first open also built the SENSORS section, the FANS section and the fan curve editor on machines that never show them.
+Each of them is now built when it is first needed, and stays built after that.
+
+A temporary offscreen script loaded the modules of the Omarchy shell first, as they are in the real shell, and then measured the CPU time of the main thread.
+Old and new ran in turn, 40 times each, on blade, which has no platform sensors.
+
+| Median | Before | After |
+|---|---|---|
+| CPU time of the first open | 17.9 ms | 8.6 ms |
+| CPU time of the first open, fastest to slowest | 16.1 to 25.0 ms | 7.5 to 10.8 ms |
+| Objects in the open popup without platform sensors, without the core cells | 381 | 230 |
+| The same with one sensor and one fan | 387 | 323 |
+| The same with the curve editor | 387 | 390 |
+
+The old and the new version showed the same items in six states of the popup: 1,222 visible items with the same position, size, opacity, color and text.
+The states were no sensors, sensors without the helper, and the modes auto, custom, quiet, and custom without sensors.
+`qmllint` gave 524 warnings and gives 517.
+
+`Panel.qml` also had two unused imports, `QtQuick.Controls` and `Quickshell`, which are gone.
+They cost no measurable time.
+
+The checks in `tests/qml-smoke.test.sh` that lock the gain in:
+
+- The limits are 5% above 230, 323 and 390 objects. They replace the one limit of 404.
+- The time of the first open now includes the build of all three sections, with the same limit of 100 ms.
+- Each section must hide and return with its condition, and an unsaved fan curve must survive a change of the mode.
+
+Eight deliberate changes made the test fail: the old popup, sections that are always built, removed when hidden, never built or never hidden, a curve editor that always shows, a sensor section that always shows, and curve values in the wrong order.
+
+The new checks made the smoke test about 20 ms slower.
+Its object walk read each child twice, because `data` already holds `children` and `resources`.
+The walk now reads only `data` and finds the same number of objects.
+
+| Median of 15 runs | Before | After |
+|---|---|---|
+| `tests/qml-smoke.test.sh` | 284 ms | 269 ms |
+| `make test` | 309 ms | 303 ms |
+
+The runs of `make test` overlap, so its result is "not slower".
+30 repeat runs of `make test` passed.
+No test was removed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -340,9 +384,10 @@ No test was removed.
 - `/proc/uptime` is read also while the popup is closed. The read costs about 0.03 ms of CPU time, which is about 3% of a sample, and without it the popup would show an old uptime for a moment at each open.
 - The values that the closed popup still updates (load, temperatures, swap and the tiles) cost about 0.07 ms of a sample of about 1.5 ms, which is about 4%. The load text is the largest part, with 0.03 ms.
 - The reads of the seven `/proc` files with their parsers take about 0.37 ms of each sample: 0.12 ms for `/proc/stat` and 0.03 to 0.05 ms for each other file.
+- `parseCpu` drops a core when its idle or I/O wait time goes down. This did not occur once on blade in four minutes: 2,801 samples of all cores, at intervals of 0.1, 1, 2 and 5 s.
 
 ## Next candidates
 
-- When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
-- The QML smoke test (about 0.30 s) still sets the time of `make test`. Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, the first readings about 35 ms, the first open about 25 ms, the checks at the end about 45 ms, and the exit about 20 ms.
-- The load of the widget takes about 29 ms of CPU time. Its parts are not measured yet.
+- The load of the widget takes about 3.5 ms of CPU time when the modules of the shell are already loaded. The 29 ms in slice 2 were mostly those modules, which the real shell loads anyway.
+  The bar button that the current mode does not show takes about 1 ms of it (3.5 ms with both buttons, 2.6 ms without the icon button). `Metrics.qml` takes about 1.2 ms, and the closed popup takes no measurable time.
+- The QML smoke test (about 0.27 s) still sets the time of `make test`. Most of it is real work: Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, and the exit about 20 ms.

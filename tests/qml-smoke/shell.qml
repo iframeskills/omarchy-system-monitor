@@ -17,7 +17,10 @@ ShellRoot {
   property int visits: 0
   property int closedObjects: 0
   property int openObjects: 0
-  property var openSpan: null
+  property int sensorObjects: 0
+  property int curveObjects: 0
+  property double openMs: 0
+  property double openCpuMs: 0
   property var readySpan: null
   property double idleMs: 0
   property var loadStart: null
@@ -32,7 +35,7 @@ ShellRoot {
       var node = queue[next]
       visits++
       if (matches(node)) found.push(node)
-      var lists = [node.children, node.data, node.resources, node.contentItem ? [node.contentItem] : []]
+      var lists = [node.data, node.contentItem ? [node.contentItem] : []]
       for (var l = 0; l < lists.length; l++) {
         var list = lists[l]
         if (!list) continue
@@ -81,12 +84,44 @@ ShellRoot {
 
   function openPanel() {
     closedObjects = countObjects()
-    var openStart = stamp()
-    loader.item.open()
-    openSpan = span(openStart, stamp())
+    var sensorSpecs = metrics.platformSensorSpecs
+    metrics.platformSensorSpecs = []
+    addOpenTime(function() { loader.item.open() })
     opened = true
     openObjects = countObjects()
     if (popupContents().length !== 1) report("popup-contents " + popupContents().length)
+    addOpenTime(function() { metrics.platformSensorSpecs = sensorSpecs })
+    sensorObjects = countObjects()
+    addOpenTime(function() { metrics.fanMode = "custom" })
+    curveObjects = countObjects()
+  }
+
+  function addOpenTime(build) {
+    var start = stamp()
+    build()
+    var built = span(start, stamp())
+    openMs += built.wall - built.queue
+    openCpuMs += built.cpu
+  }
+
+  function sectionFault() {
+    var marks = {}
+    findAll(loader.item, function(node) {
+      if (node.field && node.label === "Low W") marks.curve = node
+      else if (node.text === "FANS" || node.text === "SENSORS") marks[node.text] = node
+      return false
+    })
+    var shown = function() { return ["SENSORS", "FANS", "curve"].filter(function(name) { return marks[name].visible }).join() }
+    if (shown() !== "SENSORS,FANS,curve") return "sections-in-custom-mode " + shown()
+    metrics.fanMode = "auto"
+    if (shown() !== "SENSORS,FANS") return "sections-in-auto-mode " + shown()
+    metrics.fanMode = "custom"
+    if (!marks.curve || !marks.curve.visible || marks.curve.field.value !== curveInputs["Low W"]) return "unsaved-curve-lost-after-a-mode-change"
+    var sensorSpecs = metrics.platformSensorSpecs
+    metrics.platformSensorSpecs = []
+    if (shown() !== "") return "sections-without-sensors " + shown()
+    metrics.platformSensorSpecs = sensorSpecs
+    return shown() === "SENSORS,FANS,curve" ? "" : "sections-after-the-sensors-return " + shown()
   }
 
   function popupContents() {
@@ -234,6 +269,8 @@ ShellRoot {
     loader.item.close()
     loader.item.open()
     if (popupContents()[0] !== content) { report("popup-rebuilt-on-reopen"); return }
+    var section = sectionFault()
+    if (section !== "") { report(section); return }
     var sampleFault = newReadingsFault()
     if (sampleFault !== "") { report(sampleFault); return }
     var closedFault = closedPopupFault()
@@ -246,7 +283,8 @@ ShellRoot {
     var tooltipFault = hoverFault("Both") || hoverFault("Icon")
     if (tooltipFault !== "") { report(tooltipFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " openMs=" + (openSpan.wall - openSpan.queue) + " openCpuMs=" + openSpan.cpu
+      + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects
+      + " openMs=" + openMs + " openCpuMs=" + openCpuMs
       + " readyMs=" + readySpan.wall + " readyQueueMs=" + readySpan.queue + " idleMs=" + idleMs)
   }
 
