@@ -7,6 +7,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 failures=0
+runs=0
+fixture=""
+matches=()
+declare -A outputs=()
 
 card() {
   local dir="$work/$1/$2/device"
@@ -23,10 +27,31 @@ card() {
   return 0
 }
 
+discover() {
+  fixture="$1/$2"
+  [[ -v "outputs[$fixture]" ]] && return
+  local hwmon_root="$work/no-hwmon" drm_root="$work/no-cards"
+  [[ "$1" == "hwmon" ]] && hwmon_root="$work/$2"
+  [[ "$1" == "drm" ]] && drm_root="$work/$2"
+  runs=$((runs+1))
+  if ! outputs[$fixture]="$(OMARCHY_SYSMON_HWMON_ROOT="$hwmon_root" OMARCHY_SYSMON_DRM_ROOT="$drm_root" bash "$script")"; then
+    echo "  FAIL $fixture: the discovery script exited with an error"; failures=$((failures+1)); fi
+}
+
+lines_with_key() {
+  local line
+  matches=()
+  while IFS= read -r line; do
+    [[ "$line" == "$1"$'\t'* ]] && matches+=("$line")
+  done <<<"${outputs[$fixture]}"
+}
+
 check() {
-  local out actual
-  out="$(OMARCHY_SYSMON_DRM_ROOT="$work/$2" bash "$script" | grep "^$3	" || true)"
-  actual="${out#*	}"
+  local actual
+  discover drm "$2"
+  lines_with_key "$3"
+  actual="${matches[*]}"
+  actual="${actual#*$'\t'}"
   if [[ "$4" == "EMPTY" ]]; then
     if [[ -z "$actual" ]]; then echo "  ok   $1: $3 absent"; else
       echo "  FAIL $1: $3 expected absent, got '$actual'"; failures=$((failures+1)); fi
@@ -41,43 +66,30 @@ hwmon_tree() {
   printf '%s\n' "$3" >"$work/$1/$2/name"
 }
 
-probe_hw() {
-  OMARCHY_SYSMON_HWMON_ROOT="$work/$1" OMARCHY_SYSMON_DRM_ROOT="$work/no-cards" bash "$script"
-}
-
 expect_line() {
-  local out line found=0
-  out="$(probe_hw "$2")"
-  while IFS= read -r line; do
-    if [[ "$line" == "$3" ]]; then found=1; break; fi
-  done <<<"$out"
-  if (( found )); then echo "  ok   $1"; else
+  discover hwmon "$2"
+  if [[ $'\n'"${outputs[$fixture]}"$'\n' == *$'\n'"$3"$'\n'* ]]; then echo "  ok   $1"; else
     echo "  FAIL $1: expected line '$3'"; failures=$((failures+1)); fi
 }
 
 expect_key_absent() {
-  local out line found=0
-  out="$(probe_hw "$2")"
-  while IFS= read -r line; do
-    if [[ "$line" == "$3"$'\t'* ]]; then found=1; break; fi
-  done <<<"$out"
-  if (( found )); then
+  discover hwmon "$2"
+  lines_with_key "$3"
+  if (( ${#matches[@]} )); then
     echo "  FAIL $1: $3 unexpectedly emitted"; failures=$((failures+1)); else
     echo "  ok   $1: $3 absent"; fi
 }
 
 expect_count() {
-  local out count
-  out="$(probe_hw "$2")"
-  count="$(grep -c "^$3"$'\t' <<<"$out")"
-  if [[ "$count" == "$4" ]]; then echo "  ok   $1: $4 $3 line(s)"; else
-    echo "  FAIL $1: expected $4 $3 line(s), got $count"; failures=$((failures+1)); fi
+  discover hwmon "$2"
+  lines_with_key "$3"
+  if (( ${#matches[@]} == $4 )); then echo "  ok   $1: $4 $3 line(s)"; else
+    echo "  FAIL $1: expected $4 $3 line(s), got ${#matches[@]}"; failures=$((failures+1)); fi
 }
 
 expect_text_absent() {
-  local out
-  out="$(probe_hw "$2")"
-  if [[ "$out" == *"$3"* ]]; then
+  discover hwmon "$2"
+  if [[ "${outputs[$fixture]}" == *"$3"* ]]; then
     echo "  FAIL $1: '$3' unexpectedly emitted"; failures=$((failures+1)); else
     echo "  ok   $1"; fi
 }
@@ -281,6 +293,11 @@ expect_line "macsmc unlabelled power gets a numbered fallback" smc-edges \
 expect_line "macsmc fan without label or bounds" smc-edges \
   "$(printf 'fan\t%s/hwmon2/fan2_input\t2\tFan 2\t0\t0' "$work/smc-edges")"
 expect_text_absent "macsmc second chip ignored" smc-edges "hwmon3"
+
+echo "Speed limit - the script runs at most once for each fixture"
+fixtures=("$work"/*/)
+if (( runs <= ${#fixtures[@]} )); then echo "  ok   $runs runs for ${#fixtures[@]} fixtures"; else
+  echo "  FAIL $runs runs for ${#fixtures[@]} fixtures"; failures=$((failures+1)); fi
 
 echo
 if (( failures == 0 )); then echo "all discovery fixtures passed"; else

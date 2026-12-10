@@ -204,6 +204,27 @@ The checks in `tests/qml-smoke.test.sh` that lock the gain in:
 Six deliberate bugs made the test fail: readings that stay live, one chart that stays live, values that reset on close, a reading that is not copied, a copy that never updates, and a chart with the wrong history.
 No test was removed.
 
+## Slice 7: the discovery test runs the script once for each fixture
+
+`tests/discovery.test.sh` started `discover-sensors.sh` again for each of its 47 checks, and most checks also started a `grep`.
+It now saves the output of the first run of each fixture and compares it in bash.
+
+Old and new ran in turn, ten times each, with a load average of about 15 to 23.
+
+| Measure (median) | Before | After |
+|---|---|---|
+| Runs of the discovery script | 47 | 24 |
+| `tests/discovery.test.sh` | 177 ms | 107 ms |
+| CPU time of the test, user and system | 204 ms | 111 ms |
+| `make test` | 0.70 s (3 runs) | 0.62 s (10 runs) |
+
+No check was removed: all 47 result lines are the same as before.
+A script with 114 single changes, one at a time, failed the old test for 94 of them and fails the new test for the same 94 and one more.
+The extra one is an error exit code, which the test did not look at before.
+
+The test locks the gain in: it fails if the script runs more often than there are fixtures.
+Without the saved output it reports `47 runs for 24 fixtures` and fails.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -212,4 +233,5 @@ No test was removed.
 
 - After the first open, the closed popup still updates its tiles, the sensor rows and the fan rows on each sample. They use functions of `Panel.qml` that the bar also uses, and the tile meters animate, so a held value would move them at each open.
 - When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
-- `tests/discovery.test.sh` runs the discovery script again for each expectation on the same fixture.
+- `make test` runs its steps one after the other. The QML smoke test takes about 0.38 s of the 0.62 s, so steps that run at the same time can save up to a third.
+- The disk part of `discover-sensors.sh` has no fixture test, because it always reads `/sys/class/block`. It must leave out partitions and loop, ram, zram, floppy and optical devices.

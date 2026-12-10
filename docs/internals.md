@@ -61,7 +61,7 @@ the same number.
 
 ## Sensor discovery
 
-`discover-sensors.sh` reads `OMARCHY_SYSMON_HWMON_ROOT` and `OMARCHY_SYSMON_DRM_ROOT` when they are set. `tests/discovery.test.sh` uses them to run the discovery against fixture sysfs trees for hardware that the machine does not have. Its exact-line checks compare in bash and do not pipe into `grep -q`: with `pipefail`, the early exit of `grep -q` kills the probe with SIGPIPE, and a match reports as a failure.
+`discover-sensors.sh` reads `OMARCHY_SYSMON_HWMON_ROOT` and `OMARCHY_SYSMON_DRM_ROOT` when they are set. `tests/discovery.test.sh` uses them to run the discovery against fixture sysfs trees for hardware that the machine does not have. It runs the script once for each tree, at the first check of that tree, and the later checks read the saved output. Write all files of a tree before its first check.
 
 `tests/panel.test.js` and `tests/metrics-qml.test.js` run functions of `Panel.qml` and `Metrics.qml` in node.
 `tests/qml-functions.js` cuts each function out of the QML file by its two-space `function name(` header and its closing `  }` line, and runs it in node.
