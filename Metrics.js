@@ -93,7 +93,8 @@ function parseMemory(raw) {
 }
 
 function parseLoad(raw) {
-  var fields = String(raw || "").trim().split(/\s+/)
+  var text = String(raw || "").trim()
+  var fields = text === "" ? [] : text.split(/\s+/)
   return {
     one: finiteNumber(fields[0], -1),
     five: finiteNumber(fields[1], -1),

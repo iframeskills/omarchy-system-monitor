@@ -432,6 +432,13 @@ test("disk parser sums sectors of the watched whole disks as bytes", () => {
   assert.equal(Model.parseDisk("", ["sda"]), null)
 })
 
+test("load parser marks empty reads unavailable while preserving zero", () => {
+  for (const raw of ["", "   ", "\n"]) {
+    assert.deepEqual(Model.parseLoad(raw), { one: -1, five: -1, fifteen: -1 })
+  }
+  assert.deepEqual(Model.parseLoad("0 0 0\n"), { one: 0, five: 0, fifteen: 0 })
+})
+
 test("load and uptime parsers read the first fields and mark junk unavailable", () => {
   assert.deepEqual(Model.parseLoad("0.52 1.58 2.59 1/1234 5678\n"), { one: 0.52, five: 1.58, fifteen: 2.59 })
   assert.deepEqual(Model.parseLoad("x y z"), { one: -1, five: -1, fifteen: -1 })
