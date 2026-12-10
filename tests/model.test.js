@@ -439,6 +439,45 @@ test("load parser marks empty reads unavailable while preserving zero", () => {
   assert.deepEqual(Model.parseLoad("0 0 0\n"), { one: 0, five: 0, fifteen: 0 })
 })
 
+function seededRandom(seed) {
+  let state = seed >>> 0
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0
+    let t = state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function randomWhitespace(random, minLength, maxLength) {
+  const chars = [" ", "\t", "\n"]
+  const length = minLength + Math.floor(random() * (maxLength - minLength + 1))
+  let text = ""
+  for (let i = 0; i < length; i++) text += chars[Math.floor(random() * chars.length)]
+  return text
+}
+
+test("load parser property: any whitespace-only read is unavailable", () => {
+  const random = seededRandom(20261209)
+  for (let run = 0; run < 500; run++) {
+    const raw = randomWhitespace(random, 0, 12)
+    assert.deepEqual(Model.parseLoad(raw), { one: -1, five: -1, fifteen: -1 }, JSON.stringify(raw))
+  }
+})
+
+test("load parser property: whitespace-separated non-negative triples round-trip", () => {
+  const random = seededRandom(424242)
+  for (let run = 0; run < 500; run++) {
+    const hundredths = [0, 1, 2].map(() => Math.floor(random() * 100000))
+    const raw = randomWhitespace(random, 0, 3)
+      + hundredths.map(h => (h / 100).toFixed(2)).reduce((text, field) => text + randomWhitespace(random, 1, 3) + field)
+      + randomWhitespace(random, 0, 3)
+    const [one, five, fifteen] = hundredths.map(h => h / 100)
+    assert.deepEqual(Model.parseLoad(raw), { one, five, fifteen }, JSON.stringify(raw))
+  }
+})
+
 test("load and uptime parsers read the first fields and mark junk unavailable", () => {
   assert.deepEqual(Model.parseLoad("0.52 1.58 2.59 1/1234 5678\n"), { one: 0.52, five: 1.58, fifteen: 2.59 })
   assert.deepEqual(Model.parseLoad("x y z"), { one: -1, five: -1, fifteen: -1 })
