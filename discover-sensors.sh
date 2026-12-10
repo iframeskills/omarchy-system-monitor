@@ -90,7 +90,9 @@ for hwmon in "$hwmon_root"/hwmon*; do
   break
 done
 
-for block_path in /sys/class/block/*; do
+block_root="${OMARCHY_SYSMON_BLOCK_ROOT:-/sys/class/block}"
+
+for block_path in "$block_root"/*; do
   device="${block_path##*/}"
   [[ -e "$block_path/partition" ]] && continue
   [[ -e "$block_path/device" ]] || continue

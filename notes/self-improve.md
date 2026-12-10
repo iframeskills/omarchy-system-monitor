@@ -275,13 +275,46 @@ The idle time must stay below 50 ms in the fastest of up to three runs, which lo
 Seven deliberate bugs made the test fail: no fade on one color or the other, a fade of 1,600 ms, a fade to a wrong color, two colors that ignore the palette, and a color from the wrong source.
 30 repeat runs of `make test` passed.
 
+## Slice 10: the discovery test covers disks and skipped hardware
+
+`discover-sensors.sh` always read `/sys/class/block`, so no test covered the disks that it finds.
+It now reads `OMARCHY_SYSMON_BLOCK_ROOT` when that is set, like the two variables for sensors and cards.
+On blade the old and the new script print the same lines.
+
+A temporary script made 185 single changes to `discover-sensors.sh`, one at a time, and ran the test for each.
+
+| Measure | Before | After |
+|---|---|---|
+| Changes that the discovery test does not catch | 77 of 185 | 37 of 185 |
+| Checks | 47 | 56 |
+| Runs of the discovery script | 24 | 31 |
+| `tests/discovery.test.sh`, median of 25 runs | 111 ms | 131 ms |
+| `make test`, median of 25 runs | 329 ms | 320 ms |
+
+The test now also covers these cases:
+
+- Partitions, device mapper, loop, ram, zram, floppy and optical devices give no disk line, and a real disk between them does.
+- A sensor chip without a name, or another chip, before the CPU chip does not stop the search.
+- An input that cannot be read is skipped, and a fan without limits does not get the limits of the fan before it.
+- A card without readings does not stop the search, and the chosen card does not get the temperature of another card.
+- A machine without known hardware gives no output and no error.
+
+Of the 37 changes that still pass, 24 replace "can be read" with "exists", which only differs for a file without read permission.
+The others were not examined one by one.
+The discovery test takes 20 ms more, but the QML smoke test sets the time of `make test`, so the whole command is not slower.
+No test was removed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
+- The bar label and the bar readings both call `barSegments()`. One shared call saves about 0.01 ms of a sample of about 1 ms.
+- `/proc/uptime` is read also while the popup is closed. The read costs about 0.03 ms of CPU time, which is about 3% of a sample, and without it the popup would show an old uptime for a moment at each open.
+- The values that the closed popup still updates (load, temperatures, swap and the tiles) cost about 0.07 ms of a sample of about 1.5 ms, which is about 4%. The load text is the largest part, with 0.03 ms.
+- The reads of the seven `/proc` files with their parsers take about 0.37 ms of each sample: 0.12 ms for `/proc/stat` and 0.03 to 0.05 ms for each other file.
 
 ## Next candidates
 
-- After the first open, the closed popup still updates its tiles, the sensor rows and the fan rows on each sample. They use functions of `Panel.qml` that the bar also uses, and the tile meters animate, so a held value would move them at each open.
+- The QML smoke test is not fully stable on a busy machine. In 575 runs of `make test` in a row, with a load average of about 13 to 22, one run failed in the smoke test and five others took 1.3 to 2.8 s. The message of the failed run was not saved. In four of the six runs the other steps were slow at the same time. The first open took up to 99 ms of wall time against a limit of 100 ms, so a limit on CPU time is a possible fix.
 - When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
 - The QML smoke test (about 0.30 s) still sets the time of `make test`. Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, the first readings about 35 ms, the first open about 25 ms, the checks at the end about 45 ms, and the exit about 20 ms.
-- The disk part of `discover-sensors.sh` has no fixture test, because it always reads `/sys/class/block`. It must leave out partitions and loop, ram, zram, floppy and optical devices.
+- The load of the widget takes about 29 ms of CPU time. Its parts are not measured yet.
