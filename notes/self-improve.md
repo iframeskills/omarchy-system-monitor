@@ -139,6 +139,43 @@ The checks that lock the gain in:
 
 Four deliberate bugs made the smoke test fail: the old text on the icon button, the hover state of the wrong button, and two kinds of always empty text.
 
+## Slice 5: the parsers skip the text that they do not need
+
+`parseCpu` split every line of `/proc/stat` and then dropped the lines that are not about a processor.
+The `intr` line has 1,097 counters on blade, so that one line took about 70% of the time of the parser.
+`parseMemory` read all 60 lines of `/proc/meminfo` for four fields, and `parseDisk` split the lines of all disks and partitions.
+Each parser now looks at the start of a line first, and `parseMemory` stops after its fourth field.
+
+A temporary offscreen script ran each parser 200 times in a row in Quickshell on the files of blade, in two rounds of five batches per version.
+
+| Median for one call | Before | After |
+|---|---|---|
+| `parseCpu` | 0.40 ms | 0.12 ms |
+| `parseMemory` | 0.10 ms | 0.02 ms |
+| `parseDisk` | 0.05 ms | 0.02 ms |
+
+A second one ran 100 samples, 70 ms apart, without a window, in each state of the widget.
+Old and new ran in turn, five times each, with a load average that fell from about 17 to 4.
+
+| Median for one sample | Before | After |
+|---|---|---|
+| CPU time before the first open | 1.27 ms | 0.97 ms |
+| CPU time with the popup open | 1.98 ms | 1.65 ms |
+| CPU time with the popup closed after an open | 1.86 ms | 1.69 ms |
+
+The new version was faster in each of the five pairs before the first open.
+The runs of the two other states overlap, so the time of the parsers is the firm result there.
+The old and the new parsers gave the same result for 30,000 random changes of each of the three files.
+
+Three tests in `tests/model.test.js` lock the gain in.
+They count the work on fixed input, with a limit of 5% above the baseline, and the old parsers fail all three:
+
+| Work | Old parsers | Baseline | Limit |
+|---|---|---|---|
+| Pieces of text that `parseCpu` splits | 1,339 | 213 | 223 |
+| Lines that `parseMemory` reads | 60 | 16 | 16 |
+| Pieces of text that `parseDisk` splits | 189 | 29 | 30 |
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.

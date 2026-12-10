@@ -31,14 +31,19 @@ function escapeMarkup(value) {
     .replace(/'/g, "&#39;")
 }
 
+var CPU_LINE = /^\s*cpu\d*(?:\s|$)/
+var DISK_LINE_NAME = /^\s*\S+\s+\S+\s+(\S+)/
+var MEMORY_FIELD_COUNT = 4
+var MEMORY_LINE = /^(MemTotal|MemAvailable|SwapTotal|SwapFree):\s+(\d+)/
+
 function parseCpu(raw, previous) {
   var lines = String(raw || "").split("\n")
   var snapshots = ({})
   var usages = ({})
 
   for (var i = 0; i < lines.length; i++) {
+    if (!CPU_LINE.test(lines[i])) continue
     var fields = lines[i].trim().split(/\s+/)
-    if (!/^cpu\d*$/.test(fields[0] || "")) continue
 
     var values = []
     for (var field = 1; field <= 8; field++) values.push(finiteNumber(fields[field], 0))
@@ -72,9 +77,11 @@ function parseCpu(raw, previous) {
 function parseMemory(raw) {
   var values = ({})
   var lines = String(raw || "").split("\n")
-  for (var i = 0; i < lines.length; i++) {
-    var match = lines[i].match(/^([A-Za-z_()]+):\s+(\d+)/)
-    if (match) values[match[1]] = Number(match[2]) * 1024
+  for (var i = 0, found = 0; i < lines.length && found < MEMORY_FIELD_COUNT; i++) {
+    var match = MEMORY_LINE.exec(lines[i])
+    if (!match) continue
+    values[match[1]] = Number(match[2]) * 1024
+    found++
   }
 
   var total = values.MemTotal || 0
@@ -141,8 +148,10 @@ function parseDisk(raw, devices) {
   var lines = String(raw || "").split("\n")
 
   for (var line = 0; line < lines.length; line++) {
+    var name = DISK_LINE_NAME.exec(lines[line])
+    if (!name || !wanted[name[1]]) continue
     var fields = lines[line].trim().split(/\s+/)
-    if (fields.length < 10 || !wanted[fields[2]]) continue
+    if (fields.length < 10) continue
     readSectors += finiteNumber(fields[5], 0)
     writeSectors += finiteNumber(fields[9], 0)
     found = true

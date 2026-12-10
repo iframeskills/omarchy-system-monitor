@@ -564,3 +564,65 @@ test("filesystem discovery keeps separate devices of one type and the shortest m
   assert.equal(result[1].percent, usedAboveTotalCapsAtFull)
   assert.equal(result[2].percent, 25)
 })
+
+function parsingWork(context, parse) {
+  const split = String.prototype.split
+  const exec = RegExp.prototype.exec
+  const work = { pieces: 0, regexRuns: 0 }
+  const splitSpy = context.mock.method(String.prototype, "split", function(...args) {
+    const pieces = split.apply(this, args)
+    work.pieces += pieces.length
+    return pieces
+  })
+  const execSpy = context.mock.method(RegExp.prototype, "exec", function(...args) {
+    work.regexRuns++
+    return exec.apply(this, args)
+  })
+  try {
+    work.result = parse()
+  } finally {
+    splitSpy.mock.restore()
+    execSpy.mock.restore()
+  }
+  return work
+}
+
+function assertWithinFivePercent(actual, baseline, what) {
+  const limit = Math.floor(baseline * 1.05)
+  assert.ok(actual <= limit, `${what}: ${actual}, the limit is ${limit} (5% above the baseline ${baseline})`)
+}
+
+test("cpu parser splits only the cpu lines and not the long interrupt line", context => {
+  const cpuLines = busy => ["cpu ", ...Array.from({ length: 16 }, (_, core) => "cpu" + core)]
+    .map(label => `${label} ${busy} 0 0 900 0 0 0 0 0 0`)
+  const otherLines = ["intr 1096 " + Array(1096).fill("1").join(" "), "ctxt 1", "btime 1", "processes 1",
+    "procs_running 1", "procs_blocked 0", "softirq 1 2 3 4 5 6 7 8 9 10 11", "cpufreq 9 9 9 9", ""]
+  const before = Model.parseCpu(cpuLines(100).join("\n"), null).snapshot
+  const after = cpuLines(200).concat(otherLines).join("\n")
+  const work = parsingWork(context, () => Model.parseCpu(after, before))
+  assert.equal(work.result.overall, 100)
+  assert.equal(work.result.cores.length, 16)
+  assert.equal(Object.keys(work.result.snapshot).length, 17)
+  const lines = 17 + otherLines.length
+  const fieldsInCpuLines = 17 * 11
+  assertWithinFivePercent(work.pieces, lines + fieldsInCpuLines, "pieces of text")
+})
+
+test("memory parser stops after the last field that it needs", context => {
+  const otherFields = (count, name) => Array.from({ length: count }, (_, index) => `${name}${index}: 7 kB`)
+  const raw = ["MemTotal: 1000 kB", "MemFree: 100 kB", "MemAvailable: 400 kB", ...otherFields(11, "Active"),
+    "SwapTotal: 200 kB", "SwapFree: 50 kB", ...otherFields(44, "Other")].join("\n")
+  const work = parsingWork(context, () => Model.parseMemory(raw))
+  assert.equal(work.result.percent, 60)
+  assert.equal(work.result.swapPercent, 75)
+  assertWithinFivePercent(work.regexRuns, 16, "lines read")
+  assert.deepEqual(Model.parseMemory(raw.split("\n").reverse().join("\n")), work.result)
+})
+
+test("disk parser splits only the lines of the watched disks", context => {
+  const diskLine = name => `   8       0 ${name} 1 2 3000 4 5 6 7000 8 0 9 10 0 0 0 0 0 0`
+  const raw = ["sda", "sda1", "sda2", "dm-0", "loop0", "loop1", "zram0", "nvme0n1", "nvme0n1p1"].map(diskLine).join("\n")
+  const work = parsingWork(context, () => Model.parseDisk(raw, ["nvme0n1"]))
+  assert.deepEqual(work.result, { readBytes: 3000 * 512, writeBytes: 7000 * 512 })
+  assertWithinFivePercent(work.pieces, 9 + 20, "pieces of text")
+})
