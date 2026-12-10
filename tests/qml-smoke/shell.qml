@@ -6,6 +6,7 @@ ShellRoot {
 
   readonly property var curveInputs: ({ "Low W": 12, "High W": 40, "Min RPM": 1500, "Max RPM": 4000, "Floor RPM": 800 })
   readonly property var fixtureTexts: ["Heatpipe Power", "21.5 W", "Fan 1", "2417 RPM", "37%", "52°C"]
+  readonly property var themePalette: ({ yellow: "#ffcc00", red: "#ff0000" })
   property var metrics: null
   property bool opened: false
   property bool applied: false
@@ -75,11 +76,68 @@ ShellRoot {
     return findAll(loader.item, function(node) { return typeof node.applyFanCurve === "function" })
   }
 
+  function coresAt(percent) {
+    return metrics.perCore.map(function(core) { return { name: core.name, percent: percent } })
+  }
+
+  function barText(text) {
+    return findAll(loader.item, function(node) { return node.text === text && node.font !== undefined })[0]
+  }
+
+  function themeFadeEnded() {
+    var colors = findAll(loader.item, function(node) { return node.critical !== undefined && node.normal !== undefined })[0]
+    return String(colors.critical) === themePalette.red && String(colors.warning) === themePalette.yellow
+  }
+
+  function probeMeterFill() {
+    var row = findAll(loader.item, function(node) { return node.label === "Battery Probe" && node.meter !== undefined })[0]
+    var meter = findAll(row, function(node) { return node.fillColor !== undefined && node.maximum !== undefined })[0]
+    return meter.children[0].width / meter.width
+  }
+
+  function near(actual, expected) { return Math.abs(actual - expected) < 0.001 }
+
+  function newReadingsFault() {
+    metrics.platformSensorSpecs = metrics.platformSensorSpecs.concat([{ index: 1, path: "", kind: "temp", label: "Battery Probe" }])
+    metrics.updateSensorValue(1, "44000")
+    metrics.perCore = coresAt(10)
+    metrics.cpuPercent = 10
+    if (!near(probeMeterFill(), 0.2)) return "sensor-meter-start " + probeMeterFill()
+    var normalColor = String(barText("CPU 10%").color)
+
+    var rebuilt = 0
+    var repeaters = findAll(loader.item, function(node) { return typeof node.itemAt === "function" && node.model !== undefined })
+    var filled = repeaters.filter(function(repeater) { return repeater.count > 0 })
+    if (filled.length < 4) return "repeaters-with-items " + filled.length
+    repeaters.forEach(function(repeater) { repeater.itemAdded.connect(function() { rebuilt++ }) })
+
+    metrics.perCore = coresAt(96)
+    metrics.cpuPercent = 95
+    metrics.memoryPercent = 33
+    metrics.gpuPercent = 44
+    metrics.updateSensorValue(0, "23500000")
+    metrics.updateSensorValue(1, "86000")
+    metrics.updateFanValue(0, "rpm", "3111")
+
+    if (rebuilt > 0) return "items-rebuilt-by-a-sample " + rebuilt
+    var texts = new Set(findAll(loader.item, function(node) { return typeof node.text === "string" }).map(function(node) { return node.text }))
+    var missing = ["CPU 95%", "MEM 33%", "GPU 44%", "96%", "23.5 W", "86°C", "3111 RPM"].filter(function(text) { return !texts.has(text) })
+    if (missing.length > 0) return "stale-texts " + missing.join(", ")
+    if (!near(probeMeterFill(), 0.8)) return "sensor-meter-did-not-jump " + probeMeterFill()
+    if (String(barText("CPU 95%").color) !== themePalette.red) return "bar-color-did-not-jump " + barText("CPU 95%").color
+    if (String(barText("MEM 33%").color) !== normalColor) return "bar-color-normal " + barText("MEM 33%").color
+    loader.item.themePalette = { yellow: themePalette.yellow, red: "#0000ff" }
+    if (String(barText("CPU 95%").color) !== themePalette.red) return "theme-change-did-not-fade " + barText("CPU 95%").color
+    return ""
+  }
+
   function finish() {
     var content = popupContents()[0]
     loader.item.close()
     loader.item.open()
     if (popupContents()[0] !== content) { report("popup-rebuilt-on-reopen"); return }
+    var sampleFault = newReadingsFault()
+    if (sampleFault !== "") { report(sampleFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
       + " openMs=" + openMs + " readyMs=" + readyMs)
   }
@@ -113,6 +171,7 @@ ShellRoot {
       var found = shell.findAll(item, function(node) { return typeof node.runFanctl === "function" })
       if (found.length !== 1) { shell.report("metrics-objects " + found.length); return }
       shell.metrics = found[0]
+      item.themePalette = shell.themePalette
       poll.start()
     }
   }
@@ -132,8 +191,8 @@ ShellRoot {
       } else if (!shell.applied) {
         shell.applyCurve()
       } else if (shell.metrics.fanStatus !== null) {
-        shell.readyMs = Date.now() - shell.loadStartMs
-        shell.finish()
+        if (shell.readyMs === 0) shell.readyMs = Date.now() - shell.loadStartMs
+        if (shell.themeFadeEnded()) shell.finish()
       }
     }
   }
@@ -141,6 +200,6 @@ ShellRoot {
   Timer {
     interval: 10000
     running: true
-    onTriggered: shell.report(shell.applied ? "no-daemon-state-after-apply" : "no-live-data")
+    onTriggered: shell.report(shell.applied ? "no-daemon-state-or-theme-colors-after-apply" : "no-live-data")
   }
 }

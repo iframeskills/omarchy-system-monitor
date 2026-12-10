@@ -146,6 +146,8 @@ PanelKeyCatcher {
       }
 
       Column {
+        id: sensorSection
+        readonly property var sensors: root.visiblePlatformSensors()
         width: parent.width
         spacing: Style.space(6)
         visible: metrics.hasPlatformSensors
@@ -198,14 +200,15 @@ PanelKeyCatcher {
         }
 
         Repeater {
-          model: root.visiblePlatformSensors()
+          model: sensorSection.sensors.length
 
           SensorRow {
-            required property var modelData
-            label: modelData.label
-            value: root.sensorValueText(modelData)
-            meter: modelData.kind === "temp" ? root.temperatureBandMeter(modelData.value) : -1
-            meterColor: root.levelColor(modelData.value, 85, 95)
+            required property int index
+            readonly property var sensor: sensorSection.sensors[index] || ({ label: "", kind: "", value: -1 })
+            label: sensor.label
+            value: root.sensorValueText(sensor)
+            meter: sensor.kind === "temp" ? root.temperatureBandMeter(sensor.value) : -1
+            meterColor: root.levelColor(sensor.value, 85, 95)
           }
         }
 
@@ -234,15 +237,16 @@ PanelKeyCatcher {
         }
 
         Repeater {
-          model: metrics.fans
+          model: metrics.fans.length
 
           FanRow {
             root: content.root
-            required property var modelData
-            label: modelData.label
-            rpmText: root.fanRpmText(modelData)
-            rangeText: (isFinite(modelData.min) && isFinite(modelData.max)
-              ? Math.round(modelData.min) + "–" + Math.round(modelData.max) + " RPM" : "")
+            required property int index
+            readonly property var fan: metrics.fans[index] || ({ label: "", rpm: -1, target: -1, min: NaN, max: NaN })
+            label: fan.label
+            rpmText: root.fanRpmText(fan)
+            rangeText: (isFinite(fan.min) && isFinite(fan.max)
+              ? Math.round(fan.min) + "–" + Math.round(fan.max) + " RPM" : "")
             manual: metrics.fansManual
           }
         }
@@ -473,13 +477,14 @@ PanelKeyCatcher {
           readonly property bool showValues: cellWidth >= Style.space(30)
 
           Repeater {
-            model: metrics.perCore
+            model: metrics.perCore.length
 
             Rectangle {
               id: coreCell
-              required property var modelData
+              required property int index
 
-              readonly property real load: Math.max(0, Math.min(100, modelData.percent)) / 100
+              readonly property real percent: metrics.perCore[index] ? metrics.perCore[index].percent : 0
+              readonly property real load: Math.max(0, Math.min(100, percent)) / 100
 
               width: coreStrip.cellWidth
               height: coreStrip.height
@@ -489,14 +494,14 @@ PanelKeyCatcher {
               Rectangle {
                 anchors.fill: parent
                 radius: parent.radius
-                color: root.levelColor(coreCell.modelData.percent, root.warningThreshold, root.criticalThreshold)
+                color: root.levelColor(coreCell.percent, root.warningThreshold, root.criticalThreshold)
                 opacity: 0.12 + 0.68 * coreCell.load
               }
 
               Text {
                 anchors.centerIn: parent
                 visible: coreStrip.showValues
-                text: root.percent(coreCell.modelData.percent)
+                text: root.percent(coreCell.percent)
                 color: root.foreground
                 font.family: root.fontFamily
                 font.pixelSize: Style.font.caption
@@ -662,6 +667,7 @@ PanelKeyCatcher {
     property real value: -1
     property real maximum: 100
     property color fillColor: root.accent
+    property bool animated: true
 
     height: Style.space(3)
     radius: height / 2
@@ -674,6 +680,7 @@ PanelKeyCatcher {
       color: meter.fillColor
 
       Behavior on width {
+        enabled: meter.animated
         NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
       }
     }
@@ -871,6 +878,7 @@ PanelKeyCatcher {
     Meter {
       width: parent.width
       visible: sensorRow.meter >= 0
+      animated: false
       value: sensorRow.meter
       fillColor: sensorRow.meterColor
     }

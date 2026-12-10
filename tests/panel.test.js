@@ -16,9 +16,11 @@ const FUNCTIONS = [
 
 const BINDINGS = ["alarmThresholds", "warningThreshold", "criticalThreshold", "hasGpuUsage", "hasGpuVram"]
 
+const STRESS_COLORS = { normal: "foreground", warning: "stress-warning", critical: "stress-critical" }
+
 function panel(metrics, overrides) {
   const state = Object.assign({
-    root: { muted: "muted", urgent: "urgent", warningColor: "warning", accent: "accent", foreground: "foreground", stressWarningColor: "stress-warning", stressCriticalColor: "stress-critical", showAllPlatformSensors: false },
+    root: { muted: "muted", urgent: "urgent", warningColor: "warning", accent: "accent", foreground: "foreground", showAllPlatformSensors: false },
     metrics: Object.assign({
       cpuPercent: -1, memoryPercent: -1, gpuPercent: -1, cpuTemperature: -1, heatpipeWatts: -1,
       hottestPlatformTemp: -1, hottestPlatformSensor: null, gpuVramTotal: 0, gpuVramUsed: -1,
@@ -88,11 +90,11 @@ test("meter colors switch at the warning and critical values themselves, 70 and 
   assert.equal(fns.levelColor(85, 85, 95), "warning")
   assert.equal(fns.levelColor(95, 85, 95), "urgent")
   assert.equal(fns.levelColor(-1, 85, 95), "muted")
-  assert.equal(fns.stressColor(69.9), "foreground")
-  assert.equal(fns.stressColor(70), "stress-warning")
-  assert.equal(fns.stressColor(89.9), "stress-warning")
-  assert.equal(fns.stressColor(90), "stress-critical")
-  assert.equal(fns.stressColor(NaN), "foreground")
+  assert.equal(fns.stressColor(69.9, STRESS_COLORS), "foreground")
+  assert.equal(fns.stressColor(70, STRESS_COLORS), "stress-warning")
+  assert.equal(fns.stressColor(89.9, STRESS_COLORS), "stress-warning")
+  assert.equal(fns.stressColor(90, STRESS_COLORS), "stress-critical")
+  assert.equal(fns.stressColor(NaN, STRESS_COLORS), "foreground")
 })
 
 test("adaptive bar shows the busier of cpu and memory, cpu on a tie", () => {

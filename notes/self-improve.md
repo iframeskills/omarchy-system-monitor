@@ -73,11 +73,50 @@ The limits in `tests/qml-smoke.test.sh` that lock the gain in:
 
 Three deliberate bugs made the test fail: content at load, content that is removed on close, and an open that does not build the content.
 
+## Slice 3: a sample builds no items
+
+The bar readings, the core cells, the sensor rows and the fan rows had a new array as their `Repeater` model on each sample, so Qt destroyed and built all of them again.
+The bar readings did this all the time, also when nobody opened the popup.
+The `Repeater` models are now the lengths of the arrays, and each item reads its entry by index.
+
+A temporary script ran 60 samples, 110 ms apart, offscreen and without a window.
+A second one ran 60 samples, 60 ms apart, in an offscreen window, where Qt also does the layout.
+Old and new ran in turn, three times each, with a load average of 6 to 26.
+
+| Median for one sample | Before | After |
+|---|---|---|
+| Items built before the first open | 10.25 | 0 |
+| Items built with the popup closed after an open | 36.9 | 0.05 |
+| Items built with the popup open | 37.7 | 0.52 |
+| CPU time before the first open | 2.16 ms | 1.53 ms |
+| CPU time with the popup closed after an open | 4.46 ms | 2.60 ms |
+| CPU time with the popup open | 3.92 ms | 2.52 ms |
+| CPU time in a window, before the first open | 2.00 ms | 1.68 ms |
+| CPU time in a window, popup closed after an open | 4.98 ms | 2.90 ms |
+| CPU time in a window, popup open | 4.64 ms | 3.41 ms |
+
+The single runs in a window before the first open overlap (1.5 to 2.5 ms before, 1.2 to 1.8 ms after), so the number of built items is the firm result there.
+The open popup still builds 31 items in some runs, which fits one core that leaves and returns (15 and 16 cells).
+The 3 items in each closed run have no proven cause.
+
+The old and the new version gave the same position, size, opacity, color and text for all 617 visible items in five states of the widget.
+`qmllint` gives 545 warnings and gave 539.
+The 6 new ones are `Unqualified access`, which each delegate in these files already gives.
+
+The checks in `tests/qml-smoke.test.sh` that lock the gain in:
+
+- New readings for the cores, the sensors, the fan and the bar must build 0 items, and the new texts must show.
+- The color of a reading must change at once at a threshold, and must fade when the theme changes.
+- The meter of a sensor row must jump to its new value.
+
+Eight deliberate bugs made the test fail: an array as the model in each of the four places, a meter that animates, a color that fades at a threshold, a theme change without a fade, and cells that ignore their reading.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
 
 ## Next candidates
 
-- After the first open, the closed popup still costs about half of each sample. `metrics.perCore` is a new list each time, so the `Repeater` of the core cells builds all its cells again. Measure this first.
+- After the first open, the closed popup still costs about 1 ms of each sample, because its bindings stay live.
+- When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
 - `tests/discovery.test.sh` runs the discovery script again for each expectation on the same fixture.

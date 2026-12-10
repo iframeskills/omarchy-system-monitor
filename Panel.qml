@@ -321,11 +321,11 @@ Panel {
     return root.accent
   }
 
-  function stressColor(value) {
-    if (!isFinite(value) || value < 0) return root.foreground
-    if (value >= criticalThreshold) return root.stressCriticalColor
-    if (value >= warningThreshold) return root.stressWarningColor
-    return root.foreground
+  function stressColor(value, colors) {
+    if (!isFinite(value) || value < 0) return colors.normal
+    if (value >= criticalThreshold) return colors.critical
+    if (value >= warningThreshold) return colors.warning
+    return colors.normal
   }
 
   function barSegments() {
@@ -503,26 +503,40 @@ Panel {
     onPressed: function(buttonCode) { root.barPressed(buttonCode) }
   }
 
+  component ThemeFade: Behavior {
+    enabled: !root.bar || root.bar.foregroundAnimationEnabled
+    ColorAnimation { duration: 160 }
+  }
+
+  QtObject {
+    id: segmentColors
+    property color normal: root.foreground
+    property color warning: root.stressWarningColor
+    property color critical: root.stressCriticalColor
+
+    ThemeFade on normal {}
+    ThemeFade on warning {}
+    ThemeFade on critical {}
+  }
+
   Row {
+    id: segmentRow
+    readonly property var segments: button.segmented ? root.barSegments() : []
     anchors.centerIn: button
     visible: button.visible && button.segmented
 
     Repeater {
-      model: button.segmented ? root.barSegments() : []
+      model: segmentRow.segments.length
 
       Text {
-        required property var modelData
-        text: modelData.text
+        required property int index
+        readonly property var segment: segmentRow.segments[index] || ({ text: "", value: -1 })
+        text: segment.text
         textFormat: Text.PlainText
-        color: root.stressColor(modelData.value)
+        color: root.stressColor(segment.value, segmentColors)
         font.family: button.fontFamily
         font.pixelSize: button.fontSize
         renderType: Text.NativeRendering
-
-        Behavior on color {
-          enabled: !root.bar || root.bar.foregroundAnimationEnabled
-          ColorAnimation { duration: 160 }
-        }
       }
     }
   }

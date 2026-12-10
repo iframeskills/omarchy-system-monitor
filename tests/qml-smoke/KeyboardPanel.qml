@@ -8,6 +8,8 @@ Item {
   property Item focusTarget: null
   property int contentWidth: 0
   property int contentHeight: 0
+  width: contentWidth
+  height: contentHeight
   default property alias contentItem: contentHolder.children
 
   function fittedContentWidth(width, cap) { return Math.round(Number(width) || 1) }

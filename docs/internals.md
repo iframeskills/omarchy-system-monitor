@@ -124,7 +124,7 @@ each half.
   is true, for the same reason. A driver rebind moves the sysfs paths and
   makes a new set.
 - `platformSensors` and `fans` zip the specs with their latest values for the
-  panel `Repeater`s.
+  panel `Repeater`s (see "Repeaters keep their items").
 - `hottestPlatformTemp` sets the bar warning tint and the tooltip peak on a
   machine with no package sensor. `hottestPlatformSensor` lets the
   temperature tile name its source.
@@ -183,6 +183,19 @@ Fan control uses the `asahi-fanctl` helper and its `asahi-fand` daemon.
   color. Separators have value `-1` and keep the bar color. The plain label
   stays, transparent, so the widget keeps its size and click area.
 - A separator on the left divides the widget from the workspaces.
+
+## Panel.qml and MonitorContent.qml: Repeaters keep their items
+
+A `Repeater` destroys and builds all its items when it gets a new array as its model, and most samples make new arrays.
+The bar readings, the core cells, the sensor rows and the fan rows thus use the length of the array as the model.
+Each item reads its entry by `index`, so a sample changes values and builds nothing.
+An item can exist for a moment after its entry is gone, so each one has a fallback for a missing entry.
+
+Two looks depend on this:
+
+- A reading that crosses a threshold changes color at once, and a theme change fades.
+  The three fading colors are in `segmentColors`, and each reading takes one of them.
+- The meter of a sensor row jumps to its new value, so it sets `animated: false`.
 
 ## Panel.qml and MonitorContent.qml: thermal headline and sensors
 
