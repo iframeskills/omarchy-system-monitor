@@ -304,6 +304,35 @@ The others were not examined one by one.
 The discovery test takes 20 ms more, but the QML smoke test sets the time of `make test`, so the whole command is not slower.
 No test was removed.
 
+## Slice 11: the smoke test does not fail because the machine is busy
+
+In slice 10, one of 575 runs of `make test` failed in the QML smoke test, and its message was not saved.
+A temporary script ran the smoke test 40 times on two CPUs that it shared with 80 busy loops, to find the causes.
+
+| Failed runs of 40 | Before | After |
+|---|---|---|
+| A close changed the popup | 4 | 0 |
+| First open above 100 ms, or ready above 1,000 ms | 1 | 0 |
+| Idle time above 50 ms | 1 | 0 |
+| All | 6 | 0 |
+
+- A close takes a sample, and that sample adds a point to the heat chart when the last point is 900 ms old or older.
+  The test closes the popup sooner than that on a quiet machine, but not on a slow one.
+  With an old last point, the old test also failed on a quiet machine. The test now sets the time of the last point before it closes the popup.
+- The main thread waits for a free CPU when other programs use all of them.
+  In one starved run the first open took 433 ms, of which 404 ms were this wait.
+  The test now reads the wait from `/proc/self/schedstat` and subtracts it from the time of the first open and from the idle time.
+  The rest stayed at or below 38 ms in 41 runs.
+- The time from load to the applied fan curve also depends on other processes, so a subtraction is not enough there.
+  A run above 1,000 ms now fails only if less than 10% of its time was this wait.
+  The starved runs above the limit had 15% or more, and a helper that is slow by itself had less than 1%.
+
+The limits did not change: 100 ms, 1,000 ms and 50 ms, in the fastest of up to three runs.
+These deliberate bugs made the new test fail: an open with much work and an open that sleeps for 150 ms, both also with 16 busy loops next to the test, a slow `sudo` helper, and scheduler times that do not change.
+100 runs of `make test` in a row passed, with a load average of 49 to 92.
+The median of `make test` is the same within the noise: 345 ms before and 353 ms after, in 25 pairs.
+No test was removed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -314,7 +343,6 @@ No test was removed.
 
 ## Next candidates
 
-- The QML smoke test is not fully stable on a busy machine. In 575 runs of `make test` in a row, with a load average of about 13 to 22, one run failed in the smoke test and five others took 1.3 to 2.8 s. The message of the failed run was not saved. In four of the six runs the other steps were slow at the same time. The first open took up to 99 ms of wall time against a limit of 100 ms, so a limit on CPU time is a possible fix.
 - When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
 - The QML smoke test (about 0.30 s) still sets the time of `make test`. Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, the first readings about 35 ms, the first open about 25 ms, the checks at the end about 45 ms, and the exit about 20 ms.
 - The load of the widget takes about 29 ms of CPU time. Its parts are not measured yet.

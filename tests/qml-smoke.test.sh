@@ -11,6 +11,7 @@ open_limit=$(( open_baseline * 105 / 100 ))
 open_limit_ms=100
 ready_limit_ms=1000
 idle_limit_ms=50
+starved_percent=10
 
 if ! command -v quickshell >/dev/null 2>&1 || [[ ! -d "$shell_dir/Ui" ]]; then
   printf 'FAIL: the smoke test needs quickshell and the Omarchy shell in %s\n' "$shell_dir"
@@ -59,11 +60,16 @@ run_shell() {
     timeout 30 quickshell -p "$work/config" >"$work/log.txt" 2>&1
 }
 
-result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) openMs=([0-9]+) readyMs=([0-9]+) idleMs=([0-9]+)$'
+result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) openMs=([0-9]+) openCpuMs=([1-9][0-9]*) readyMs=([0-9]+) readyQueueMs=([0-9]+) idleMs=([0-9]+)$'
+too_slow_to_ready() {
+  (( $1 >= ready_limit_ms && $2 * 100 < $1 * starved_percent ))
+}
+
 for attempt in 1 2 3; do
   run_shell
   report="$(grep -o 'SMOKE .*' "$work/log.txt" | head -1)"
-  [[ "$report" =~ $result ]] && (( BASH_REMATCH[3] >= open_limit_ms || BASH_REMATCH[4] >= ready_limit_ms || BASH_REMATCH[5] >= idle_limit_ms )) || break
+  [[ "$report" =~ $result ]] || break
+  (( BASH_REMATCH[3] >= open_limit_ms || BASH_REMATCH[7] >= idle_limit_ms )) || too_slow_to_ready "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}" || break
 done
 
 failures=0
@@ -76,12 +82,13 @@ if [[ "$report" =~ $result ]]; then
   closed_objects="${BASH_REMATCH[1]}"
   open_objects="${BASH_REMATCH[2]}"
   open_ms="${BASH_REMATCH[3]}"
-  ready_ms="${BASH_REMATCH[4]}"
-  idle_ms="${BASH_REMATCH[5]}"
+  ready_ms="${BASH_REMATCH[5]}"
+  ready_queue_ms="${BASH_REMATCH[6]}"
+  idle_ms="${BASH_REMATCH[7]}"
   (( closed_objects <= closed_limit )) || fail "the widget has $closed_objects objects before the first open, the limit is $closed_limit (5% above the baseline $closed_baseline)"
   (( open_objects <= open_limit )) || fail "the open widget has $open_objects objects besides the core cells, the limit is $open_limit (5% above the baseline $open_baseline)"
-  (( open_ms < open_limit_ms )) || fail "in $attempt runs the first open needed $open_ms ms, the limit is $open_limit_ms ms"
-  (( ready_ms < ready_limit_ms )) || fail "in $attempt runs the widget needed $ready_ms ms from load to the applied fan curve, the limit is $ready_limit_ms ms"
+  (( open_ms < open_limit_ms )) || fail "in $attempt runs the first open needed $open_ms ms besides the wait for a free CPU, the limit is $open_limit_ms ms"
+  ! too_slow_to_ready "$ready_ms" "$ready_queue_ms" || fail "in $attempt runs the widget needed $ready_ms ms from load to the applied fan curve and waited only $ready_queue_ms ms of it for a free CPU, the limit is $ready_limit_ms ms"
   (( idle_ms < idle_limit_ms )) || fail "in $attempt runs the test waited $idle_ms ms for nothing but the theme fade, the limit is $idle_limit_ms ms"
 else
   fail "the popup did not reach the applied fan curve: $report"
@@ -98,4 +105,4 @@ if (( failures > 0 )); then
   sed 's/\x1b\[[0-9;]*m//g' "$work/log.txt" | tail -40
   exit 1
 fi
-printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, first open %s ms, all %s ms, %s ms idle)\n' "$closed_objects" "$open_objects" "$open_ms" "$ready_ms" "$idle_ms"
+printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, first open %s ms, all %s ms with %s ms wait for a free CPU, %s ms idle)\n' "$closed_objects" "$open_objects" "$open_ms" "$ready_ms" "$ready_queue_ms" "$idle_ms"

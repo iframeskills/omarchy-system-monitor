@@ -1,6 +1,7 @@
 import QtQuick
 import QtTest
 import Quickshell
+import Quickshell.Io
 
 ShellRoot {
   id: shell
@@ -16,10 +17,11 @@ ShellRoot {
   property int visits: 0
   property int closedObjects: 0
   property int openObjects: 0
-  property double openMs: 0
-  property double readyMs: 0
+  property var openSpan: null
+  property var readySpan: null
   property double idleMs: 0
-  property double loadStartMs: 0
+  property var loadStart: null
+  property var daemonStateAt: null
   readonly property int objectsPerCoreCell: 3
 
   function findAll(start, matches) {
@@ -50,6 +52,17 @@ ShellRoot {
     Qt.quit()
   }
 
+  function stamp() {
+    schedulerFile.reload()
+    var fields = schedulerFile.text().trim().split(" ").map(Number)
+    if (fields.length !== 3 || !fields.every(isFinite)) report("no-scheduler-times '" + schedulerFile.text() + "'")
+    return { wallMs: Date.now(), cpuMs: fields[0] / 1e6, queueMs: fields[1] / 1e6 }
+  }
+
+  function span(from, to) {
+    return { wall: Math.round(to.wallMs - from.wallMs), cpu: Math.round(to.cpuMs - from.cpuMs), queue: Math.round(to.queueMs - from.queueMs) }
+  }
+
   function liveDataArrived() {
     if (metrics.perCore.length === 0) {
       metrics.sample()
@@ -68,9 +81,9 @@ ShellRoot {
 
   function openPanel() {
     closedObjects = countObjects()
-    var openStartMs = Date.now()
+    var openStart = stamp()
     loader.item.open()
-    openMs = Date.now() - openStartMs
+    openSpan = span(openStart, stamp())
     opened = true
     openObjects = countObjects()
     if (popupContents().length !== 1) report("popup-contents " + popupContents().length)
@@ -165,6 +178,7 @@ ShellRoot {
     })
     texts.forEach(function(text) { text.textChanged.connect(count) })
 
+    metrics.lastThermalRecordMs = Date.now()
     loader.item.close()
     if (updates > 0) return "popup-changed-on-close " + updates
     var now = Date.now()
@@ -232,7 +246,8 @@ ShellRoot {
     var tooltipFault = hoverFault("Both") || hoverFault("Icon")
     if (tooltipFault !== "") { report(tooltipFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " openMs=" + openMs + " readyMs=" + readyMs + " idleMs=" + idleMs)
+      + " openMs=" + (openSpan.wall - openSpan.queue) + " openCpuMs=" + openSpan.cpu
+      + " readyMs=" + readySpan.wall + " readyQueueMs=" + readySpan.queue + " idleMs=" + idleMs)
   }
 
   function applyCurve() {
@@ -279,6 +294,12 @@ ShellRoot {
 
   TestEvent { id: pointer }
 
+  FileView {
+    id: schedulerFile
+    path: "/proc/self/schedstat"
+    blockAllReads: true
+  }
+
   Loader {
     id: loader
     onStatusChanged: if (status === Loader.Error) shell.report("load-error")
@@ -293,7 +314,7 @@ ShellRoot {
   }
 
   Component.onCompleted: {
-    loadStartMs = Date.now()
+    loadStart = stamp()
     loader.setSource("file://" + Quickshell.env("SMOKE_PLUGIN_DIR") + "/Panel.qml", { themePalette: firstPalette })
   }
 
@@ -307,11 +328,13 @@ ShellRoot {
       } else if (!shell.applied) {
         shell.applyCurve()
       } else if (shell.metrics.fanStatus !== null) {
-        if (shell.readyMs === 0) shell.readyMs = Date.now() - shell.loadStartMs
+        if (shell.daemonStateAt === null) shell.daemonStateAt = shell.stamp()
         var fade = shell.fadeState()
         if (fade.fault !== "") { shell.report(fade.fault); return }
         if (fade.progress < shell.provenFade) return
-        shell.idleMs = Date.now() - shell.loadStartMs - shell.readyMs
+        shell.readySpan = shell.span(shell.loadStart, shell.daemonStateAt)
+        var idleSpan = shell.span(shell.daemonStateAt, shell.stamp())
+        shell.idleMs = idleSpan.wall - idleSpan.queue
         shell.finish()
       }
     }
