@@ -68,6 +68,9 @@ the same number.
 The doc comment of `loadQmlFunctions` says which names come from the QML file and which come from the test.
 If a function is renamed, moved into a child item or defined twice, the tests fail with an error that names it.
 
+`make test` starts all its steps at the same time, so a step must not need the result of another step.
+`tests/makefile.test.js` holds the list of steps. Change it when you add or remove a step in the `Makefile`.
+
 Apple Silicon (Asahi Linux) has no CPU package sensor, because the SoC die temperatures stay in the PMU. The `macsmc_hwmon` driver gives labelled platform temperatures, power rails and fans instead, and the script lists all of them. The script trims whitespace at the two ends of a sysfs label, because labels can carry padding. An input without a label gets a numbered name, such as `Temperature 3` or `Power 2`.
 
 Each GPU vendor exposes a different set of sensors, so the script probes each sensor on its own:

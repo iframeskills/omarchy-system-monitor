@@ -225,6 +225,30 @@ The extra one is an error exit code, which the test did not look at before.
 The test locks the gain in: it fails if the script runs more often than there are fixtures.
 Without the saved output it reports `47 runs for 24 fixtures` and fails.
 
+## Slice 8: the steps of `make test` run at the same time
+
+`make test` ran its six steps one after the other.
+Each step is now a target of its own, and the `Makefile` starts all of them at once.
+Make prints the output of each step in one piece when the step ends.
+
+Old and new ran in turn, twelve times each, with a load average of about 13.
+
+| Measure | Before | After |
+|---|---|---|
+| `make test`, median | 663 ms | 408 ms |
+| `make test`, fastest to slowest | 609 to 854 ms | 385 to 477 ms |
+| First open in the smoke test | 20 to 32 ms | 20 to 34 ms |
+| Load to the applied fan curve in the smoke test | 147 to 217 ms | 152 to 223 ms |
+
+The felt limits of the smoke test still hold with the other steps at its side, and 25 repeat runs passed.
+No test was removed.
+
+`tests/makefile.test.js` locks the gain in.
+It replaces the tools with small scripts, and each script waits until all six steps have started.
+If one step waits for another, the test fails, so it needs no time limit of 5%.
+It also makes sure that `make test` fails and shows the output when a step fails, and that the file length report alone cannot fail it.
+Three deliberate changes made it fail: no parallel jobs, a smoke test that waits for the unit tests, and a missing step.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -233,5 +257,5 @@ Without the saved output it reports `47 runs for 24 fixtures` and fails.
 
 - After the first open, the closed popup still updates its tiles, the sensor rows and the fan rows on each sample. They use functions of `Panel.qml` that the bar also uses, and the tile meters animate, so a held value would move them at each open.
 - When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
-- `make test` runs its steps one after the other. The QML smoke test takes about 0.38 s of the 0.62 s, so steps that run at the same time can save up to a third.
+- The QML smoke test (about 0.37 s) now sets the time of `make test`. An empty offscreen Quickshell takes about 0.06 s, and the part from load to the applied fan curve takes 0.15 to 0.18 s. The other 0.13 s or more is not explained yet. Each run starts with an empty `XDG_CACHE_HOME`, so find out first if Quickshell compiles all QML files again.
 - The disk part of `discover-sensors.sh` has no fixture test, because it always reads `/sys/class/block`. It must leave out partitions and loop, ram, zram, floppy and optical devices.

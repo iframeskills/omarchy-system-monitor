@@ -217,7 +217,7 @@ state is the widget configuration managed by Omarchy in
 Validate the manifest and run the tests from a checkout. `make test` runs the
 checks that the no-mistakes gate runs: the manifest JSON, the model tests, the
 QML logic tests, the comment check, the sensor discovery fixtures and a QML smoke test that loads
-the popup in an offscreen shell. It needs `make`, `jq`, Node 18.1 or later,
+the popup in an offscreen shell. The steps run at the same time. It needs `make`, `jq`, Node 18.1 or later,
 `quickshell` and the Omarchy shell in `/usr/share/omarchy/shell`.
 
 ```sh
