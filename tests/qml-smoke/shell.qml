@@ -132,6 +132,49 @@ ShellRoot {
     return ""
   }
 
+  function closedPopupFault() {
+    var content = popupContents()[0]
+    var charts = findAll(content, function(node) { return node.points !== undefined && node.gridLevels !== undefined })
+    var texts = findAll(content, function(node) { return typeof node.text === "string" && node.textChanged !== undefined })
+    var histories = ["cpuHistory", "memoryHistory", "gpuHistory", "thermalHistory", "networkDownHistory", "networkUpHistory"]
+    if (charts.length !== 5) return "charts-in-popup " + charts.length
+    var updates = 0
+    function count() { updates++ }
+    charts.forEach(function(chart) {
+      chart.pointsChanged.connect(count)
+      chart.mirrorPointsChanged.connect(count)
+      chart.fixedMaximumChanged.connect(count)
+    })
+    texts.forEach(function(text) { text.textChanged.connect(count) })
+
+    loader.item.close()
+    if (updates > 0) return "popup-changed-on-close " + updates
+    var now = Date.now()
+    histories.forEach(function(name, index) {
+      metrics[name] = [{ time: now - 1000, value: 1024 }, { time: now, value: 1024 * (index + 4) }]
+    })
+    metrics.perCore = coresAt(77).concat([{ name: "cpu-probe", percent: 78 }])
+    metrics.uptimeSeconds = 90061
+    metrics.memoryUsed = 3 * Math.pow(1024, 3)
+    metrics.memoryTotal = 8 * Math.pow(1024, 3)
+    metrics.networkDownBps = 2048
+    metrics.networkUpBps = 3072
+    metrics.diskReadBps = 5120
+    metrics.diskWriteBps = 6144
+    if (updates > 0) return "closed-popup-updates " + updates
+
+    loader.item.open()
+    var shown = findAll(content, function(node) { return typeof node.text === "string" }).map(function(node) { return node.text }).join("\n")
+    var missing = ["77%", "78%", "peak 78%", "3.0 / 8.0 GiB", "2.0 KiB/s", "3.0 KiB/s", "5.0 KiB/s", "6.0 KiB/s", "±9.0 KiB/s", "peak 7168 "]
+      .filter(function(text) { return shown.indexOf(text) < 0 })
+    if (missing.length > 0) return "stale-texts-after-reopen " + missing.join(", ")
+    if (!/up 1d 1h/i.test(shown)) return "stale-uptime-after-reopen"
+    var stale = histories.filter(function(name) {
+      return !charts.some(function(chart) { return chart.points === metrics[name] || chart.mirrorPoints === metrics[name] })
+    })
+    return stale.length > 0 ? "stale-charts-after-reopen " + stale.join(", ") : ""
+  }
+
   function buttonsWithTooltip() {
     return findAll(loader.item, function(node) { return node.tooltipHovered !== undefined && node.visible })
   }
@@ -161,6 +204,8 @@ ShellRoot {
     if (popupContents()[0] !== content) { report("popup-rebuilt-on-reopen"); return }
     var sampleFault = newReadingsFault()
     if (sampleFault !== "") { report(sampleFault); return }
+    var closedFault = closedPopupFault()
+    if (closedFault !== "") { report(closedFault); return }
     loader.item.close()
     loader.item.bar = fakeBar
     loader.item.parent = hoverWindow.contentItem

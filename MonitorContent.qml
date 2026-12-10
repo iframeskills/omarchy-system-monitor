@@ -10,6 +10,12 @@ PanelKeyCatcher {
   property alias scrollArea: scrollArea
   readonly property real columnHeight: panelColumn.implicitHeight
 
+  ShownReadings {
+    id: shown
+    metrics: content.metrics
+    live: content.root.opened
+  }
+
   function applyFanCurve() {
     metrics.runFanctl([
       "curve",
@@ -54,7 +60,7 @@ PanelKeyCatcher {
       PanelHero {
         width: parent.width
         title: metrics.hostname !== "" ? metrics.hostname : "System Monitor"
-        meta: "Up " + root.formatUptime(metrics.uptimeSeconds) + " · Load " + root.loadText()
+        meta: "Up " + root.formatUptime(shown.uptimeSeconds) + " · Load " + root.loadText()
         foreground: root.foreground
         fontFamily: root.fontFamily
 
@@ -89,7 +95,7 @@ PanelKeyCatcher {
           width: (parent.width - parent.spacing * 2) / 3
           title: "CPU"
           value: root.percent(metrics.cpuPercent)
-          detail: metrics.perCore.length > 0 ? metrics.perCore.length + " threads" : "—"
+          detail: shown.perCore.length > 0 ? shown.perCore.length + " threads" : "—"
           meter: metrics.cpuPercent
           meterColor: root.levelColor(metrics.cpuPercent, root.warningThreshold, root.criticalThreshold)
           alarming: metrics.cpuPercent >= root.criticalThreshold
@@ -99,7 +105,7 @@ PanelKeyCatcher {
           width: (parent.width - parent.spacing * 2) / 3
           title: "MEMORY"
           value: root.percent(metrics.memoryPercent)
-          detail: root.formatPair(metrics.memoryUsed, metrics.memoryTotal)
+          detail: root.formatPair(shown.memoryUsed, shown.memoryTotal)
           meter: metrics.memoryPercent
           meterColor: root.levelColor(metrics.memoryPercent, root.warningThreshold, root.criticalThreshold)
           alarming: metrics.memoryPercent >= root.criticalThreshold
@@ -160,15 +166,15 @@ PanelKeyCatcher {
         Item {
           width: parent.width
           height: Style.space(54)
-          visible: metrics.thermalHistory.length > 1
+          visible: shown.thermalHistory.length > 1
 
           Sparkline {
             anchors.fill: parent
-            points: metrics.thermalHistory
+            points: shown.thermalHistory
             lineColor: root.accent
             fillColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
             gridColor: root.chartGrid
-            fixedMaximum: Math.max(metrics.thermalPeak, 0.001)
+            fixedMaximum: Math.max(shown.thermalPeak, 0.001)
           }
 
           Text {
@@ -187,10 +193,10 @@ PanelKeyCatcher {
           Text {
             anchors.right: parent.right
             anchors.top: parent.top
-            text: metrics.thermalPeak > 0
-              ? "peak " + (metrics.thermalPeak >= 100
-                  ? Math.round(metrics.thermalPeak)
-                  : metrics.thermalPeak.toFixed(1)) + " " + metrics.thermalHeadlineUnit
+            text: shown.thermalPeak > 0
+              ? "peak " + (shown.thermalPeak >= 100
+                  ? Math.round(shown.thermalPeak)
+                  : shown.thermalPeak.toFixed(1)) + " " + metrics.thermalHeadlineUnit
               : ""
             textFormat: Text.PlainText
             color: root.muted
@@ -405,7 +411,7 @@ PanelKeyCatcher {
 
           Sparkline {
             anchors.fill: parent
-            points: metrics.cpuHistory
+            points: shown.cpuHistory
             lineColor: root.accent
             fillColor: Qt.rgba(root.accent.r, root.accent.g, root.accent.b, 0.16)
             gridColor: root.chartGrid
@@ -415,7 +421,7 @@ PanelKeyCatcher {
 
           Sparkline {
             anchors.fill: parent
-            points: metrics.memoryHistory
+            points: shown.memoryHistory
             lineColor: root.secondary
             fillColor: "transparent"
             dashed: true
@@ -426,7 +432,7 @@ PanelKeyCatcher {
           Sparkline {
             anchors.fill: parent
             visible: root.hasGpuUsage
-            points: metrics.gpuHistory
+            points: shown.gpuHistory
             lineColor: root.warningColor
             fillColor: "transparent"
             lineWidth: 1.2
@@ -458,11 +464,11 @@ PanelKeyCatcher {
       Column {
         width: parent.width
         spacing: Style.space(6)
-        visible: metrics.perCore.length > 0
+        visible: shown.perCore.length > 0
 
         SectionHeading {
           title: "CORES"
-          value: metrics.perCore.length + " threads · peak " + root.percent(metrics.coreMaximum)
+          value: shown.perCore.length + " threads · peak " + root.percent(shown.coreMaximum)
         }
 
         Row {
@@ -471,19 +477,19 @@ PanelKeyCatcher {
           height: Style.space(18)
           spacing: Style.space(3)
 
-          readonly property real cellWidth: metrics.perCore.length > 0
-            ? (width - spacing * (metrics.perCore.length - 1)) / metrics.perCore.length
+          readonly property real cellWidth: shown.perCore.length > 0
+            ? (width - spacing * (shown.perCore.length - 1)) / shown.perCore.length
             : 0
           readonly property bool showValues: cellWidth >= Style.space(30)
 
           Repeater {
-            model: metrics.perCore.length
+            model: shown.perCore.length
 
             Rectangle {
               id: coreCell
               required property int index
 
-              readonly property real percent: metrics.perCore[index] ? metrics.perCore[index].percent : 0
+              readonly property real percent: shown.perCore[index] ? shown.perCore[index].percent : 0
               readonly property real load: Math.max(0, Math.min(100, percent)) / 100
 
               width: coreStrip.cellWidth
@@ -520,11 +526,11 @@ PanelKeyCatcher {
         ActivityColumn {
           width: parent.width
           title: metrics.activeInterface !== "" ? "NET · " + metrics.activeInterface : "NET"
-          downValue: metrics.networkDownBps
-          upValue: metrics.networkUpBps
-          downPoints: metrics.networkDownHistory
-          upPoints: metrics.networkUpHistory
-          peak: metrics.networkPeak
+          downValue: shown.networkDownBps
+          upValue: shown.networkUpBps
+          downPoints: shown.networkDownHistory
+          upPoints: shown.networkUpHistory
+          peak: shown.networkPeak
         }
 
         Item {
@@ -552,13 +558,13 @@ PanelKeyCatcher {
             RateLabel {
               glyph: "W"
               glyphColor: root.accent
-              value: metrics.diskWriteBps
+              value: shown.diskWriteBps
             }
 
             RateLabel {
               glyph: "R"
               glyphColor: root.secondary
-              value: metrics.diskReadBps
+              value: shown.diskReadBps
             }
           }
         }

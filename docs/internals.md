@@ -113,7 +113,7 @@ each half.
 - The thermal history records one point per sample of the value that the
   HEAT tile shows: package temperature, else heatpipe watts, else the
   warmest platform temperature. A change of unit clears the history.
-- The two halves of a mirrored chart share one scale, so `networkPeak` is
+- The two halves of a mirrored chart share one scale, so `networkPeak` in `ShownReadings.qml` is
   the peak of the pair. The panel prints the number that it draws against.
 
 ### Platform sensors and fans
@@ -240,6 +240,17 @@ A `Loader` builds the content on the first open, because the closed content cost
 The content stays loaded after that, so the scroll position and an unsaved fan curve survive a close.
 
 The plugin has its own `Loader` and does not use the `content` property of the Omarchy `KeyboardPanel`, because the first Omarchy 4 releases may not have that property.
+
+## ShownReadings.qml: the closed popup holds its readings
+
+`Metrics.qml` samples also while the popup is closed.
+`ShownReadings.qml` is a copy of the readings that the bar does not need: the chart histories, the core cells, the uptime, the memory sizes, and the network and disk rates.
+The tooltip reads `Metrics.qml` itself.
+Its `Held` bindings follow `Metrics.qml` while the popup is open, and keep the last value after a close, so a sample updates no chart and no core cell in the closed popup.
+An open copies the current readings before the popup shows.
+
+The readings that set a meter in a tile are not in the copy.
+Those meters animate, so a held value would make them move at each open.
 
 ## MonitorContent.qml: layout and components
 

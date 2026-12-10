@@ -176,12 +176,40 @@ They count the work on fixed input, with a limit of 5% above the baseline, and t
 | Lines that `parseMemory` reads | 60 | 16 | 16 |
 | Pieces of text that `parseDisk` splits | 189 | 29 | 30 |
 
+## Slice 6: the closed popup holds its charts and its core cells
+
+After the first open, each sample still updated the charts, the core cells and the rate texts of the closed popup.
+`ShownReadings.qml` now holds these 14 readings while the popup is closed, and copies the current values at the next open.
+The peaks of the charts and the cores moved there too, so they are no longer calculated before the first open.
+
+A temporary offscreen script changed the same readings 200 times in a row with the popup closed after an open, in eight batches and five runs per version.
+
+| Measure, popup closed after an open | Before | After |
+|---|---|---|
+| Median CPU time to update all readings of one sample | 0.26 ms | 0.16 ms |
+| Updates of charts and texts by one set of the held readings | 19 to 21 (new code with the hold switched off) | 0 |
+| Median CPU time of one whole sample | 1.82 ms | 1.48 ms |
+
+All 40 batches of the new version were faster than all 40 batches of the old version.
+The whole sample was measured 100 times, 100 ms apart, in five pairs with a load average of 5 to 12.
+Those runs overlap, and one of the five pairs was slower after the change, so the first two rows are the firm result.
+`qmllint` gave 545 warnings and gives 524.
+
+The checks in `tests/qml-smoke.test.sh` that lock the gain in:
+
+- New values for the held readings must cause 0 updates in the charts and the texts of the closed popup.
+- A close must not change what the popup shows, because it is still visible while it fades out.
+- An open must show the new values of all held readings at once.
+
+Six deliberate bugs made the test fail: readings that stay live, one chart that stays live, values that reset on close, a reading that is not copied, a copy that never updates, and a chart with the wrong history.
+No test was removed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
 
 ## Next candidates
 
-- After the first open, the closed popup still costs about 1 ms of each sample, because its bindings stay live.
+- After the first open, the closed popup still updates its tiles, the sensor rows and the fan rows on each sample. They use functions of `Panel.qml` that the bar also uses, and the tile meters animate, so a held value would move them at each open.
 - When the idle or the I/O wait time of a core goes down in `/proc/stat`, `parseCpu` drops that core from the sample, so the strip changes its number of cells. Find out first how often this occurs at the real sample interval.
 - `tests/discovery.test.sh` runs the discovery script again for each expectation on the same fixture.

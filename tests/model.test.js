@@ -268,6 +268,7 @@ test("repository does not ship machine-specific paths or secrets", () => {
     "README.md",
     "MonitorPopup.qml",
     "MonitorContent.qml",
+    "ShownReadings.qml",
     "FanRow.qml",
     "ActionButton.qml"
   ]
