@@ -28,8 +28,9 @@ All three exit 0 from the repo root, so the checkout is the build you mean to pr
 ## Drive
 
 1. `make test` from the repo root: the manifest JSON, `tests/model.test.js`, the QML
-   logic tests in `tests/panel.test.js` and `tests/metrics-qml.test.js`, and the
-   discovery fixtures in `tests/discovery.test.sh`. This is what CI runs.
+   logic tests in `tests/panel.test.js` and `tests/metrics-qml.test.js`, the
+   discovery fixtures in `tests/discovery.test.sh`, and the offscreen popup in
+   `tests/qml-smoke.test.sh`. This is what CI runs.
 2. `.claude/skills/verify-system-monitor/sample.sh [evidence-dir] [repo]` drives the same paths that the
    widget uses, on the live machine:
    - `omarchy plugin validate .`
@@ -64,11 +65,11 @@ Keep the evidence folder.
 
 - `qmllint` reports about 200 warnings at commit 9e9aac2, because it cannot resolve the
   `qs.Commons` and `qs.Ui` imports of the Omarchy shell. Compare counts; do not demand zero.
-- The rendered widget, clicks and the `R`/`B` keys are not driven. Open question: can a second
-  Quickshell instance load this plugin in isolation, without the user's running shell? Until
-  someone proves that, a UI change needs a manual check by the user after
-  `omarchy restart shell` with the plugin linked.
+- `tests/qml-smoke.test.sh` loads the plugin in a second, offscreen Quickshell with fixture sensors
+  and a fake `sudo`, and clicks Apply. The look of the widget, the other clicks and the `R`/`B` keys
+  are not driven. A UI change needs a manual check by the user after `omarchy restart shell` with
+  the plugin linked.
 - Fan control (`sudo -n /usr/local/bin/asahi-fanctl`) and the `macsmc_hwmon` platform sensors
   exist only on Apple Silicon under Asahi. On blade (x86, AMD GPU) only the fixtures in
-  `tests/discovery.test.sh` cover them. Never run `asahi-fanctl` with a mode argument.
+  `tests/discovery.test.sh` and `tests/qml-smoke.test.sh` cover them. Never run `asahi-fanctl` with a mode argument.
 - Live numbers change between runs; compare structure and paths, not values.
