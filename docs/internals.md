@@ -242,8 +242,9 @@ A `Loader` builds the content on the first open, because the closed content cost
 `buildContent` runs before the popup opens, so the popup never opens empty.
 The content stays loaded after that, so the scroll position and an unsaved fan curve survive a close.
 
-The SENSORS section, the FANS section and the fan curve editor are `BuiltWhenNeeded` (`BuiltWhenNeeded.qml`).
-Each one is built when the machine first needs it, so a machine without platform sensors never builds them.
+The SENSORS section, the FANS section, the fan curve editor, the GPU row, the GPU chart and the values in the core cells are `BuiltWhenNeeded` (`BuiltWhenNeeded.qml`).
+Each one is built when the machine first needs it, so a machine without platform sensors never builds the first three, and a machine without GPU readings never builds the GPU parts.
+The values of all core cells are one row on top of the cells, so that one `Loader` is enough for all of them.
 After that it stays built and only hides, so an unsaved fan curve also survives a change of the fan mode.
 
 The icon button of the bar in `Panel.qml` is also `BuiltWhenNeeded`, so only the display mode `Icon` builds it.

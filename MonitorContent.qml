@@ -117,33 +117,35 @@ PanelKeyCatcher {
         }
       }
 
-      Row {
+      BuiltWhenNeeded {
         width: parent.width
-        spacing: Style.space(8)
-        visible: root.hasGpu
+        needed: root.hasGpu
 
-        StatTile {
-          visible: root.hasGpuUsage
-          width: root.gpuTileWidth(parent.width, parent.spacing)
-          title: "GPU"
-          value: root.percent(metrics.gpuPercent)
-          detail: root.hasGpuVram ? "VRAM " + root.gpuVramDetail() : "—"
-          meter: metrics.gpuPercent
-          meterColor: root.levelColor(metrics.gpuPercent, root.warningThreshold, root.criticalThreshold)
-          alarming: metrics.gpuPercent >= root.criticalThreshold
+        sourceComponent: Row {
+          spacing: Style.space(8)
+
+          StatTile {
+            visible: root.hasGpuUsage
+            width: root.gpuTileWidth(parent.width, parent.spacing)
+            title: "GPU"
+            value: root.percent(metrics.gpuPercent)
+            detail: root.hasGpuVram ? "VRAM " + root.gpuVramDetail() : "—"
+            meter: metrics.gpuPercent
+            meterColor: root.levelColor(metrics.gpuPercent, root.warningThreshold, root.criticalThreshold)
+            alarming: metrics.gpuPercent >= root.criticalThreshold
+          }
+
+          StatTile {
+            visible: root.hasGpuTemperature
+            width: root.gpuTileWidth(parent.width, parent.spacing)
+            title: "GPU TEMP"
+            value: root.gpuTemperatureText()
+            detail: root.gpuTemperatureDetail()
+            meter: root.gpuTemperatureMeter()
+            meterColor: root.levelColor(metrics.gpuTemperature, 85, 95)
+            alarming: metrics.gpuTemperature >= 95
+          }
         }
-
-        StatTile {
-          visible: root.hasGpuTemperature
-          width: root.gpuTileWidth(parent.width, parent.spacing)
-          title: "GPU TEMP"
-          value: root.gpuTemperatureText()
-          detail: root.gpuTemperatureDetail()
-          meter: root.gpuTemperatureMeter()
-          meterColor: root.levelColor(metrics.gpuTemperature, 85, 95)
-          alarming: metrics.gpuTemperature >= 95
-        }
-
       }
 
       BuiltWhenNeeded {
@@ -432,14 +434,17 @@ PanelKeyCatcher {
             fixedMaximum: 100
           }
 
-          Sparkline {
+          BuiltWhenNeeded {
             anchors.fill: parent
-            visible: root.hasGpuUsage
-            points: shown.gpuHistory
-            lineColor: root.warningColor
-            fillColor: "transparent"
-            lineWidth: 1.2
-            fixedMaximum: 100
+            needed: root.hasGpuUsage
+
+            sourceComponent: Sparkline {
+              points: shown.gpuHistory
+              lineColor: root.warningColor
+              fillColor: "transparent"
+              lineWidth: 1.2
+              fixedMaximum: 100
+            }
           }
 
           Text {
@@ -474,46 +479,69 @@ PanelKeyCatcher {
           value: shown.perCore.length + " threads · peak " + root.percent(shown.coreMaximum)
         }
 
-        Row {
-          id: coreStrip
+        Item {
           width: parent.width
           height: Style.space(18)
-          spacing: Style.space(3)
 
-          readonly property real cellWidth: shown.perCore.length > 0
-            ? (width - spacing * (shown.perCore.length - 1)) / shown.perCore.length
-            : 0
-          readonly property bool showValues: cellWidth >= Style.space(30)
+          Row {
+            id: coreStrip
+            anchors.fill: parent
+            spacing: Style.space(3)
 
-          Repeater {
-            model: shown.perCore.length
+            readonly property real cellWidth: shown.perCore.length > 0
+              ? (width - spacing * (shown.perCore.length - 1)) / shown.perCore.length
+              : 0
+            readonly property bool showValues: cellWidth >= Style.space(30)
 
-            Rectangle {
-              id: coreCell
-              required property int index
-
-              readonly property real percent: shown.perCore[index] ? shown.perCore[index].percent : 0
-              readonly property real load: Math.max(0, Math.min(100, percent)) / 100
-
-              width: coreStrip.cellWidth
-              height: coreStrip.height
-              radius: Style.cornerRadius
-              color: root.trackColor
+            Repeater {
+              model: shown.perCore.length
 
               Rectangle {
-                anchors.fill: parent
-                radius: parent.radius
-                color: root.levelColor(coreCell.percent, root.warningThreshold, root.criticalThreshold)
-                opacity: 0.12 + 0.68 * coreCell.load
-              }
+                id: coreCell
+                required property int index
 
-              Text {
-                anchors.centerIn: parent
-                visible: coreStrip.showValues
-                text: root.percent(coreCell.percent)
-                color: root.foreground
-                font.family: root.fontFamily
-                font.pixelSize: Style.font.caption
+                readonly property real percent: shown.perCore[index] ? shown.perCore[index].percent : 0
+                readonly property real load: Math.max(0, Math.min(100, percent)) / 100
+
+                width: coreStrip.cellWidth
+                height: coreStrip.height
+                radius: Style.cornerRadius
+                color: root.trackColor
+
+                Rectangle {
+                  anchors.fill: parent
+                  radius: parent.radius
+                  color: root.levelColor(coreCell.percent, root.warningThreshold, root.criticalThreshold)
+                  opacity: 0.12 + 0.68 * coreCell.load
+                }
+              }
+            }
+          }
+
+          BuiltWhenNeeded {
+            anchors.fill: parent
+            needed: coreStrip.showValues
+
+            sourceComponent: Row {
+              spacing: coreStrip.spacing
+
+              Repeater {
+                model: shown.perCore.length
+
+                Item {
+                  id: coreValue
+                  required property int index
+                  width: coreStrip.cellWidth
+                  height: coreStrip.height
+
+                  Text {
+                    anchors.centerIn: parent
+                    text: root.percent(shown.perCore[coreValue.index] ? shown.perCore[coreValue.index].percent : 0)
+                    color: root.foreground
+                    font.family: root.fontFamily
+                    font.pixelSize: Style.font.caption
+                  }
+                }
               }
             }
           }

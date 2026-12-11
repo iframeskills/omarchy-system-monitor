@@ -414,6 +414,44 @@ Seven deliberate changes made the test fail: an icon button that is always built
 `make test` is not slower: 304 ms before and 297 ms after, the median of 30 pairs.
 No test was removed.
 
+## Slice 14: the popup builds the GPU parts and the core values only when they show
+
+The first open also built the GPU row and the GPU chart on a machine without GPU readings.
+It also built a value text in each core cell, which is hidden when the cells are narrow, as with 16 threads.
+All three are now `BuiltWhenNeeded`.
+
+A temporary offscreen script loaded the modules of the Omarchy shell first and measured the CPU time of the main thread.
+Old and new ran in turn, 100 times each, with a load average of 12 to 23.
+
+| Median CPU time of the first open | Before | After |
+|---|---|---|
+| 16 threads, no GPU readings | 9.81 ms | 8.95 ms |
+| 16 threads, with a GPU | 10.34 ms | 9.91 ms |
+| 4 threads, with a GPU | 8.54 ms | 8.88 ms |
+
+The gain is about 9% without a GPU and about 4% with one.
+The ranges of the runs overlap. An earlier set of 60 pairs gave 11.60 and 10.33 ms without a GPU, and 11.38 and 11.02 ms with one.
+A machine with few threads shows the values and has no gain: its first open has 10 more objects and took about 0.3 ms more.
+
+| Objects in the open popup with 16 core cells | Before | After |
+|---|---|---|
+| Without a GPU and platform sensors | 255 | 225 |
+| With a GPU | 257 | 245 |
+
+The old and the new version gave the same pixels in 11 states: 1, 4, 8, 9, 10, 16 and 32 threads, with GPU load, GPU temperature, both and neither.
+
+The checks in `tests/qml-smoke.test.sh` that lock the gain in:
+
+- The test now opens the popup with 16 core cells and no GPU readings on each machine, and then adds the GPU readings.
+- The limits are 5% above 225 objects, 245 with a GPU, 338 with sensors and 405 with the curve editor.
+  They now include the 32 objects of the core cells, so they are not comparable with the limits of slice 13.
+- The GPU tiles and the GPU chart must each show and hide with their own reading, and the chart must fill its area.
+- Narrow core cells must have no values. Wide cells must show one value each, in the center of the cell.
+
+The old version and 13 deliberate changes made the test fail: parts that are always or never built, a chart that shows without a GPU load, a tile that does not hide, values that stay in narrow cells, values at a wrong place or that do not follow the reading, and a chart without a size.
+`make test` is not slower: 380 ms before and after, the median of 25 pairs, and all 25 runs of the new version passed.
+No test was removed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -426,9 +464,11 @@ No test was removed.
 - The rest of the load: `Metrics.qml` takes about 0.74 ms when its types are already loaded. One `FileView` takes 0.03 to 0.06 ms, and one process that starts takes 0.13 ms. Each of them is thus below 5% of the load of 2.77 ms.
 - The swap row is built also on a machine without swap. Without it the median of the first open went from 9.20 to 8.99 ms in 25 runs, which is about 2% and within the noise.
 
-## Next candidates
+## What remains
 
-- The first open takes about 8.7 ms of CPU time. Two parts are built but not always shown. Each was removed in a copy and measured 100 times in turn:
-  - The value text in each core cell is hidden when the cells are narrow, as with 16 threads. Without it the median goes from 8.72 to 8.18 ms, which is about 6%.
-  - The GPU row is hidden on a machine without GPU readings. Without it the median goes from 8.72 to 8.23 ms, which is 4 to 6%.
-- The QML smoke test (about 0.27 s) still sets the time of `make test`. Most of it is real work: Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, and the exit about 20 ms.
+- No measured saving above 5% remains.
+- These parts of the first open are still built but hidden. Each was removed in a copy and measured 90 times in turn, against a median of 8.57 ms:
+  - The texts of the three button tooltips: 8.42 ms, about 2%.
+  - The swap row: 8.40 ms, about 2%.
+  - The GPU entry of the chart legend: 8.71 ms, so no saving.
+- The QML smoke test sets the time of `make test`. Most of it is real work: Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, and the exit about 20 ms.

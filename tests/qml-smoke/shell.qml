@@ -17,6 +17,7 @@ ShellRoot {
   property int visits: 0
   property int closedObjects: 0
   property int openObjects: 0
+  property int gpuObjects: 0
   property int sensorObjects: 0
   property int curveObjects: 0
   property double openMs: 0
@@ -25,7 +26,6 @@ ShellRoot {
   property double idleMs: 0
   property var loadStart: null
   property var daemonStateAt: null
-  readonly property int objectsPerCoreCell: 3
 
   function findAll(start, matches) {
     var seen = new Set([start])
@@ -79,21 +79,31 @@ ShellRoot {
   function countObjects() {
     visits = 0
     findAll(loader.item, function(node) { return false })
-    return visits - metrics.perCore.length * (opened ? objectsPerCoreCell : 0)
+    return visits
   }
 
   function openPanel() {
     closedObjects = countObjects()
     var sensorSpecs = metrics.platformSensorSpecs
+    var gpuReadings = [metrics.gpuPercent, metrics.gpuTemperature]
     metrics.platformSensorSpecs = []
+    setGpu(-1, -1)
+    metrics.perCore = coresAt(50, 16)
     addOpenTime(function() { loader.item.open() })
     opened = true
     openObjects = countObjects()
     if (popupContents().length !== 1) report("popup-contents " + popupContents().length)
+    addOpenTime(function() { setGpu(gpuReadings[0], gpuReadings[1]) })
+    gpuObjects = countObjects()
     addOpenTime(function() { metrics.platformSensorSpecs = sensorSpecs })
     sensorObjects = countObjects()
     addOpenTime(function() { metrics.fanMode = "custom" })
     curveObjects = countObjects()
+  }
+
+  function setGpu(percent, temperature) {
+    metrics.gpuPercent = percent
+    metrics.gpuTemperature = temperature
   }
 
   function addOpenTime(build) {
@@ -124,12 +134,51 @@ ShellRoot {
     return shown() === "SENSORS,FANS,curve" ? "" : "sections-after-the-sensors-return " + shown()
   }
 
+  function gpuFault() {
+    var marks = {}
+    findAll(loader.item, function(node) {
+      if (node.alarming !== undefined && (node.title === "GPU" || node.title === "GPU TEMP")) marks[node.title] = node
+      else if (node.gridLevels !== undefined && node.points === metrics.gpuHistory) marks.chart = node
+      return false
+    })
+    var readings = [metrics.gpuPercent, metrics.gpuTemperature]
+    var cases = [[37, 52, "GPU,GPU TEMP,chart"], [-1, 52, "GPU TEMP"], [37, -1, "GPU,chart"], [-1, -1, ""], [37, 52, "GPU,GPU TEMP,chart"]]
+    for (var i = 0; i < cases.length; i++) {
+      setGpu(cases[i][0], cases[i][1])
+      var shown = ["GPU", "GPU TEMP", "chart"].filter(function(name) { return marks[name] && marks[name].visible }).join()
+      if (shown !== cases[i][2]) return "gpu-parts-at-" + cases[i][0] + "%-and-" + cases[i][1] + "°C '" + shown + "'"
+    }
+    if (marks.chart.width <= 0 || marks.chart.width !== marks.chart.parent.parent.width) return "gpu-chart-width " + marks.chart.width
+    setGpu(readings[0], readings[1])
+    return ""
+  }
+
+  function coreValuesFault() {
+    var content = popupContents()[0]
+    var values = function() { return findAll(content, function(node) { return node.text === "63%" && node.visible }) }
+    var cells = function() { return findAll(content, function(node) { return node.percent === 63 && node.load !== undefined }) }
+    metrics.perCore = coresAt(63, 16)
+    if (cells().length !== 16 || values().length !== 0) return "narrow-core-cells " + cells().length + " with-values " + values().length
+    metrics.perCore = coresAt(63, 4)
+    var wide = cells()
+    var shown = values()
+    if (wide.length !== 4 || shown.length !== 4) return "wide-core-cells " + wide.length + " with-values " + shown.length
+    wide[0].parent.forceLayout()
+    shown[0].parent.parent.forceLayout()
+    for (var i = 0; i < 4; i++) {
+      var offset = shown[i].mapToItem(wide[i], shown[i].width / 2, shown[i].height / 2)
+      if (Math.abs(offset.x - wide[i].width / 2) > 1 || Math.abs(offset.y - wide[i].height / 2) > 1) return "core-value-off-center " + offset.x + "," + offset.y
+    }
+    metrics.perCore = coresAt(63, 16)
+    return values().length === 0 ? "" : "core-values-kept-in-narrow-cells " + values().length
+  }
+
   function popupContents() {
     return findAll(loader.item, function(node) { return typeof node.applyFanCurve === "function" })
   }
 
-  function coresAt(percent) {
-    return metrics.perCore.map(function(core) { return { name: core.name, percent: percent } })
+  function coresAt(percent, count) {
+    return Array.from({ length: count }, function(_, index) { return { name: "cpu" + index, percent: percent } })
   }
 
   function barText(text) {
@@ -167,7 +216,7 @@ ShellRoot {
   function newReadingsFault() {
     metrics.platformSensorSpecs = metrics.platformSensorSpecs.concat([{ index: 1, path: "", kind: "temp", label: "Battery Probe" }])
     metrics.updateSensorValue(1, "44000")
-    metrics.perCore = coresAt(10)
+    metrics.perCore = coresAt(10, 4)
     metrics.cpuPercent = 10
     if (!near(probeMeterFill(), 0.2)) return "sensor-meter-start " + probeMeterFill()
     var normalColor = String(barText("CPU 10%").color)
@@ -178,7 +227,7 @@ ShellRoot {
     if (filled.length < 4) return "repeaters-with-items " + filled.length
     repeaters.forEach(function(repeater) { repeater.itemAdded.connect(function() { rebuilt++ }) })
 
-    metrics.perCore = coresAt(96)
+    metrics.perCore = coresAt(96, 4)
     metrics.cpuPercent = 95
     metrics.memoryPercent = 33
     metrics.gpuPercent = 44
@@ -220,7 +269,7 @@ ShellRoot {
     histories.forEach(function(name, index) {
       metrics[name] = [{ time: now - 1000, value: 1024 }, { time: now, value: 1024 * (index + 4) }]
     })
-    metrics.perCore = coresAt(77).concat([{ name: "cpu-probe", percent: 78 }])
+    metrics.perCore = coresAt(77, 4).concat([{ name: "cpu-probe", percent: 78 }])
     metrics.uptimeSeconds = 90061
     metrics.memoryUsed = 3 * Math.pow(1024, 3)
     metrics.memoryTotal = 8 * Math.pow(1024, 3)
@@ -292,7 +341,7 @@ ShellRoot {
     loader.item.close()
     loader.item.open()
     if (popupContents()[0] !== content) { report("popup-rebuilt-on-reopen"); return }
-    var section = sectionFault()
+    var section = sectionFault() || gpuFault() || coreValuesFault()
     if (section !== "") { report(section); return }
     var sampleFault = newReadingsFault()
     if (sampleFault !== "") { report(sampleFault); return }
@@ -306,7 +355,7 @@ ShellRoot {
     var tooltipFault = hoverFault("Both") || hoverFault("Icon") || iconModeFault()
     if (tooltipFault !== "") { report(tooltipFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects
+      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects
       + " openMs=" + openMs + " openCpuMs=" + openCpuMs
       + " readyMs=" + readySpan.wall + " readyQueueMs=" + readySpan.queue + " idleMs=" + idleMs)
   }
