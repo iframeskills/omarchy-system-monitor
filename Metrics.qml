@@ -140,7 +140,6 @@ Item {
 
   readonly property real thermalHeadline: cpuTemperature >= 0 ? cpuTemperature : (heatpipeWatts >= 0 ? heatpipeWatts : hottestPlatformTemp)
   readonly property string thermalHeadlineUnit: cpuTemperature >= 0 ? "°C" : (heatpipeWatts >= 0 ? "W" : "°C")
-  readonly property real thermalPeak: Model.peakValue(thermalHistory)
 
   function recordThermal() {
     var now = Date.now()
@@ -160,9 +159,6 @@ Item {
   property var gpuHistory: []
   property var networkDownHistory: []
   property var networkUpHistory: []
-
-  readonly property real networkPeak: Math.max(Model.peakValue(networkDownHistory), Model.peakValue(networkUpHistory))
-  readonly property real coreMaximum: Model.maximumPercent(perCore)
 
   property var cpuSnapshot: ({})
   property var networkSnapshot: null

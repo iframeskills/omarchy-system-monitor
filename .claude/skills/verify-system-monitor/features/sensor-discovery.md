@@ -25,4 +25,4 @@ Preconditions:
 
 ## Gotchas
 
-- The `OMARCHY_SYSMON_HWMON_ROOT` and `OMARCHY_SYSMON_DRM_ROOT` variables point the script at fixture trees; leave them unset for the live run.
+- The `OMARCHY_SYSMON_HWMON_ROOT`, `OMARCHY_SYSMON_DRM_ROOT` and `OMARCHY_SYSMON_BLOCK_ROOT` variables point the script at fixture trees; leave them unset for the live run.

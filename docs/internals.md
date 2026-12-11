@@ -48,6 +48,11 @@ that point, so a label from the configuration cannot become HTML. For the
 same reason, the capacity row label sets `textFormat: Text.PlainText`,
 because a mount path from `df` can contain markup.
 
+The shell reads the tooltip text once, when the pointer enters the widget.
+`hoverTooltipText` thus gives an empty text until then, because each sample changes about 12 readings and each change built the text again.
+`WidgetButton` sets `tooltipHovered` before it asks for the text, so the first tooltip is complete.
+If an Omarchy version has no `tooltipHovered`, the text is always built.
+
 ## Chart scale
 
 `peakValue` gives the peak of a rolling history window. The panel pins the
@@ -56,12 +61,15 @@ the same number.
 
 ## Sensor discovery
 
-`discover-sensors.sh` reads `OMARCHY_SYSMON_HWMON_ROOT` and `OMARCHY_SYSMON_DRM_ROOT` when they are set. `tests/discovery.test.sh` uses them to run the discovery against fixture sysfs trees for hardware that the machine does not have. Its exact-line checks compare in bash and do not pipe into `grep -q`: with `pipefail`, the early exit of `grep -q` kills the probe with SIGPIPE, and a match reports as a failure.
+`discover-sensors.sh` reads `OMARCHY_SYSMON_HWMON_ROOT`, `OMARCHY_SYSMON_DRM_ROOT` and `OMARCHY_SYSMON_BLOCK_ROOT` when they are set. `tests/discovery.test.sh` uses them to run the discovery against fixture sysfs trees for hardware that the machine does not have. It runs the script once for each tree, at the first check of that tree, and the later checks read the saved output. Write all files of a tree before its first check.
 
 `tests/panel.test.js` and `tests/metrics-qml.test.js` run functions of `Panel.qml` and `Metrics.qml` in node.
 `tests/qml-functions.js` cuts each function out of the QML file by its two-space `function name(` header and its closing `  }` line, and runs it in node.
 The doc comment of `loadQmlFunctions` says which names come from the QML file and which come from the test.
 If a function is renamed, moved into a child item or defined twice, the tests fail with an error that names it.
+
+`make test` starts all its steps at the same time, so a step must not need the result of another step.
+`tests/makefile.test.js` holds the list of steps. Change it when you add or remove a step in the `Makefile`.
 
 Apple Silicon (Asahi Linux) has no CPU package sensor, because the SoC die temperatures stay in the PMU. The `macsmc_hwmon` driver gives labelled platform temperatures, power rails and fans instead, and the script lists all of them. The script trims whitespace at the two ends of a sysfs label, because labels can carry padding. An input without a label gets a numbered name, such as `Temperature 3` or `Power 2`.
 
@@ -108,7 +116,7 @@ each half.
 - The thermal history records one point per sample of the value that the
   HEAT tile shows: package temperature, else heatpipe watts, else the
   warmest platform temperature. A change of unit clears the history.
-- The two halves of a mirrored chart share one scale, so `networkPeak` is
+- The two halves of a mirrored chart share one scale, so `networkPeak` in `ShownReadings.qml` is
   the peak of the pair. The panel prints the number that it draws against.
 
 ### Platform sensors and fans
@@ -124,7 +132,7 @@ each half.
   is true, for the same reason. A driver rebind moves the sysfs paths and
   makes a new set.
 - `platformSensors` and `fans` zip the specs with their latest values for the
-  panel `Repeater`s.
+  panel `Repeater`s (see "Repeaters keep their items").
 - `hottestPlatformTemp` sets the bar warning tint and the tooltip peak on a
   machine with no package sensor. `hottestPlatformSensor` lets the
   temperature tile name its source.
@@ -184,7 +192,20 @@ Fan control uses the `asahi-fanctl` helper and its `asahi-fand` daemon.
   stays, transparent, so the widget keeps its size and click area.
 - A separator on the left divides the widget from the workspaces.
 
-## Panel.qml and MonitorPopup.qml: thermal headline and sensors
+## Panel.qml and MonitorContent.qml: Repeaters keep their items
+
+A `Repeater` destroys and builds all its items when it gets a new array as its model, and most samples make new arrays.
+The bar readings, the core cells, the sensor rows and the fan rows thus use the length of the array as the model.
+Each item reads its entry by `index`, so a sample changes values and builds nothing.
+An item can exist for a moment after its entry is gone, so each one has a fallback for a missing entry.
+
+Two looks depend on this:
+
+- A reading that crosses a threshold changes color at once, and a theme change fades.
+  The three fading colors are in `segmentColors`, and each reading takes one of them.
+- The meter of a sensor row jumps to its new value, so it sets `animated: false`.
+
+## Panel.qml and MonitorContent.qml: thermal headline and sensors
 
 - With a package sensor, the HEAT tile shows that temperature. Apple
   Silicon has no die temperature, and the warmest exposed sensor is a
@@ -214,7 +235,36 @@ Fan control uses the `asahi-fanctl` helper and its `asahi-fand` daemon.
   charts and fan section. `fittedContentHeight` still shrinks to the screen
   and the content.
 
-## MonitorPopup.qml: layout and components
+## MonitorPopup.qml: first open
+
+`MonitorPopup.qml` is the popup window and `MonitorContent.qml` is all that it shows.
+A `Loader` builds the content on the first open, because the closed content cost about half of the load time, the memory and the CPU time of each sample.
+`buildContent` runs before the popup opens, so the popup never opens empty.
+The content stays loaded after that, so the scroll position and an unsaved fan curve survive a close.
+
+The SENSORS section, the FANS section, the fan curve editor, the GPU row, the GPU chart and the values in the core cells are `BuiltWhenNeeded` (`BuiltWhenNeeded.qml`).
+Each one is built when the machine first needs it, so a machine without platform sensors never builds the first three, and a machine without GPU readings never builds the GPU parts.
+The values of all core cells are one row on top of the cells, so that one `Loader` is enough for all of them.
+After that it stays built and only hides, so an unsaved fan curve also survives a change of the fan mode.
+
+The icon button of the bar in `Panel.qml` is also `BuiltWhenNeeded`, so only the display mode `Icon` builds it.
+It must stay built when the mode changes, because a right-click on that button starts the change.
+The text button is always built, because the bar gives the settings to the widget only after the load.
+
+The plugin has its own `Loader` and does not use the `content` property of the Omarchy `KeyboardPanel`, because the first Omarchy 4 releases may not have that property.
+
+## ShownReadings.qml: the closed popup holds its readings
+
+`Metrics.qml` samples also while the popup is closed.
+`ShownReadings.qml` is a copy of the readings that the bar does not need: the chart histories, the core cells, the uptime, the memory sizes, and the network and disk rates.
+The tooltip reads `Metrics.qml` itself.
+Its `Held` bindings follow `Metrics.qml` while the popup is open, and keep the last value after a close, so a sample updates no chart and no core cell in the closed popup.
+An open copies the current readings before the popup shows.
+
+The readings that set a meter in a tile are not in the copy.
+Those meters animate, so a held value would make them move at each open.
+
+## MonitorContent.qml: layout and components
 
 - The GPU row is hidden when no card has a reading, so those machines keep
   the three-tile layout.

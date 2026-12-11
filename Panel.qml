@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Controls
-import Quickshell
 import Quickshell.Io
 import qs.Commons
 import qs.Ui
@@ -321,11 +319,11 @@ Panel {
     return root.accent
   }
 
-  function stressColor(value) {
-    if (!isFinite(value) || value < 0) return root.foreground
-    if (value >= criticalThreshold) return root.stressCriticalColor
-    if (value >= warningThreshold) return root.stressWarningColor
-    return root.foreground
+  function stressColor(value, colors) {
+    if (!isFinite(value) || value < 0) return colors.normal
+    if (value >= criticalThreshold) return colors.critical
+    if (value >= warningThreshold) return colors.warning
+    return colors.normal
   }
 
   function barSegments() {
@@ -398,6 +396,10 @@ Panel {
     return lines.join("\n")
   }
 
+  function hoverTooltipText(target) {
+    return target.tooltipHovered === false ? "" : tooltipText()
+  }
+
   function cycleBarMode() {
     var modes = hasGpuUsage
       ? ["Adaptive", "CPU", "Memory", "GPU", "Temp", "Both", "Icon"]
@@ -445,6 +447,7 @@ Panel {
 
   onOpenedChanged: {
     if (opened) {
+      panel.buildContent()
       cursorActive = false
       selectedIndex = 0
       metrics.sample()
@@ -498,30 +501,44 @@ Panel {
     foreground: segmented ? "transparent" : root.foreground
     active: !segmented && (root.warning || root.critical)
     activeColor: root.critical ? root.urgent : root.warningColor
-    tooltipText: root.tooltipText()
+    tooltipText: root.hoverTooltipText(button)
     onPressed: function(buttonCode) { root.barPressed(buttonCode) }
   }
 
+  component ThemeFade: Behavior {
+    enabled: !root.bar || root.bar.foregroundAnimationEnabled
+    ColorAnimation { duration: 160 }
+  }
+
+  QtObject {
+    id: segmentColors
+    property color normal: root.foreground
+    property color warning: root.stressWarningColor
+    property color critical: root.stressCriticalColor
+
+    ThemeFade on normal {}
+    ThemeFade on warning {}
+    ThemeFade on critical {}
+  }
+
   Row {
+    id: segmentRow
+    readonly property var segments: button.segmented ? root.barSegments() : []
     anchors.centerIn: button
     visible: button.visible && button.segmented
 
     Repeater {
-      model: button.segmented ? root.barSegments() : []
+      model: segmentRow.segments.length
 
       Text {
-        required property var modelData
-        text: modelData.text
+        required property int index
+        readonly property var segment: segmentRow.segments[index] || ({ text: "", value: -1 })
+        text: segment.text
         textFormat: Text.PlainText
-        color: root.stressColor(modelData.value)
+        color: root.stressColor(segment.value, segmentColors)
         font.family: button.fontFamily
         font.pixelSize: button.fontSize
         renderType: Text.NativeRendering
-
-        Behavior on color {
-          enabled: !root.bar || root.bar.foregroundAnimationEnabled
-          ColorAnimation { duration: 160 }
-        }
       }
     }
   }
@@ -533,17 +550,20 @@ Panel {
     onLoaded: root.themePalette = Model.parseThemeColors(text())
   }
 
-  BarIconButton {
+  BuiltWhenNeeded {
     id: iconButton
     anchors.fill: parent
     anchors.leftMargin: root.separatorSpace
-    visible: root.iconOnly
-    bar: root.bar
-    text: root.heroGlyph
-    active: root.warning || root.critical
-    activeColor: root.critical ? root.urgent : root.warningColor
-    tooltipText: root.tooltipText()
-    onPressed: function(buttonCode) { root.barPressed(buttonCode) }
+    needed: root.iconOnly
+    sourceComponent: BarIconButton {
+      id: icon
+      bar: root.bar
+      text: root.heroGlyph
+      active: root.warning || root.critical
+      activeColor: root.critical ? root.urgent : root.warningColor
+      tooltipText: root.hoverTooltipText(icon)
+      onPressed: function(buttonCode) { root.barPressed(buttonCode) }
+    }
   }
 
   MonitorPopup {

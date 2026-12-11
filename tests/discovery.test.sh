@@ -7,6 +7,10 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 failures=0
+runs=0
+fixture=""
+matches=()
+declare -A outputs=()
 
 card() {
   local dir="$work/$1/$2/device"
@@ -23,10 +27,44 @@ card() {
   return 0
 }
 
+discover() {
+  fixture="$1/$2"
+  [[ -v "outputs[$fixture]" ]] && return
+  local hwmon_root="$work/no-hwmon" drm_root="$work/no-cards" block_root="$work/no-disks"
+  [[ "$1" == "hwmon" ]] && hwmon_root="$work/$2"
+  [[ "$1" == "drm" ]] && drm_root="$work/$2"
+  [[ "$1" == "block" ]] && block_root="$work/$2"
+  runs=$((runs+1))
+  if ! outputs[$fixture]="$(OMARCHY_SYSMON_HWMON_ROOT="$hwmon_root" OMARCHY_SYSMON_DRM_ROOT="$drm_root" OMARCHY_SYSMON_BLOCK_ROOT="$block_root" bash "$script")"; then
+    echo "  FAIL $fixture: the discovery script exited with an error"; failures=$((failures+1)); fi
+}
+
+block_devices() {
+  local devices=("${@:2}")
+  devices=("${devices[@]/#/$work/$1/}")
+  mkdir -p "${devices[@]/%//device}"
+}
+
+expect_output() {
+  discover "$2" "$3"
+  if [[ "${outputs[$fixture]}" == "$4" ]]; then echo "  ok   $1"; else
+    echo "  FAIL $1: expected '$4', got '${outputs[$fixture]}'"; failures=$((failures+1)); fi
+}
+
+lines_with_key() {
+  local line
+  matches=()
+  while IFS= read -r line; do
+    [[ "$line" == "$1"$'\t'* ]] && matches+=("$line")
+  done <<<"${outputs[$fixture]}"
+}
+
 check() {
-  local out actual
-  out="$(OMARCHY_SYSMON_DRM_ROOT="$work/$2" bash "$script" | grep "^$3	" || true)"
-  actual="${out#*	}"
+  local actual
+  discover drm "$2"
+  lines_with_key "$3"
+  actual="${matches[*]}"
+  actual="${actual#*$'\t'}"
   if [[ "$4" == "EMPTY" ]]; then
     if [[ -z "$actual" ]]; then echo "  ok   $1: $3 absent"; else
       echo "  FAIL $1: $3 expected absent, got '$actual'"; failures=$((failures+1)); fi
@@ -41,43 +79,30 @@ hwmon_tree() {
   printf '%s\n' "$3" >"$work/$1/$2/name"
 }
 
-probe_hw() {
-  OMARCHY_SYSMON_HWMON_ROOT="$work/$1" OMARCHY_SYSMON_DRM_ROOT="$work/no-cards" bash "$script"
-}
-
 expect_line() {
-  local out line found=0
-  out="$(probe_hw "$2")"
-  while IFS= read -r line; do
-    if [[ "$line" == "$3" ]]; then found=1; break; fi
-  done <<<"$out"
-  if (( found )); then echo "  ok   $1"; else
+  discover hwmon "$2"
+  if [[ $'\n'"${outputs[$fixture]}"$'\n' == *$'\n'"$3"$'\n'* ]]; then echo "  ok   $1"; else
     echo "  FAIL $1: expected line '$3'"; failures=$((failures+1)); fi
 }
 
 expect_key_absent() {
-  local out line found=0
-  out="$(probe_hw "$2")"
-  while IFS= read -r line; do
-    if [[ "$line" == "$3"$'\t'* ]]; then found=1; break; fi
-  done <<<"$out"
-  if (( found )); then
+  discover hwmon "$2"
+  lines_with_key "$3"
+  if (( ${#matches[@]} )); then
     echo "  FAIL $1: $3 unexpectedly emitted"; failures=$((failures+1)); else
     echo "  ok   $1: $3 absent"; fi
 }
 
 expect_count() {
-  local out count
-  out="$(probe_hw "$2")"
-  count="$(grep -c "^$3"$'\t' <<<"$out")"
-  if [[ "$count" == "$4" ]]; then echo "  ok   $1: $4 $3 line(s)"; else
-    echo "  FAIL $1: expected $4 $3 line(s), got $count"; failures=$((failures+1)); fi
+  discover hwmon "$2"
+  lines_with_key "$3"
+  if (( ${#matches[@]} == $4 )); then echo "  ok   $1: $4 $3 line(s)"; else
+    echo "  FAIL $1: expected $4 $3 line(s), got ${#matches[@]}"; failures=$((failures+1)); fi
 }
 
 expect_text_absent() {
-  local out
-  out="$(probe_hw "$2")"
-  if [[ "$out" == *"$3"* ]]; then
+  discover hwmon "$2"
+  if [[ "${outputs[$fixture]}" == *"$3"* ]]; then
     echo "  FAIL $1: '$3' unexpectedly emitted"; failures=$((failures+1)); else
     echo "  ok   $1"; fi
 }
@@ -281,6 +306,69 @@ expect_line "macsmc unlabelled power gets a numbered fallback" smc-edges \
 expect_line "macsmc fan without label or bounds" smc-edges \
   "$(printf 'fan\t%s/hwmon2/fan2_input\t2\tFan 2\t0\t0' "$work/smc-edges")"
 expect_text_absent "macsmc second chip ignored" smc-edges "hwmon3"
+
+echo "Another chip before the CPU chip - it does not stop the search"
+mkdir -p "$work/neighbours/hwmon0"
+hwmon_tree neighbours hwmon1 nvme
+printf '39000\n' >"$work/neighbours/hwmon1/temp1_input"
+hwmon_tree neighbours hwmon2 k10temp
+printf 'Tctl\n' >"$work/neighbours/hwmon2/temp1_label"
+printf '50000\n' >"$work/neighbours/hwmon2/temp1_input"
+expect_output "only the CPU chip gives a line" hwmon neighbours \
+  "$(printf 'cpu_temp\t%s/hwmon2/temp1_input' "$work/neighbours")"
+
+echo "macsmc_hwmon behind a chip without a name - unreadable inputs are skipped, fans keep their own values"
+mkdir -p "$work/smc-gaps/hwmon0"
+hwmon_tree smc-gaps hwmon1 macsmc_hwmon
+smc="$work/smc-gaps/hwmon1"
+ln -s missing "$smc/temp1_input"
+ln -s missing "$smc/power1_input"
+ln -s missing "$smc/fan1_input"
+printf '30000\n' >"$smc/temp2_input"
+printf '1000000\n' >"$smc/power2_input"
+printf ' Left Fan \n' >"$smc/fan2_label"
+printf '1800\n' >"$smc/fan2_input"
+printf '1200\n' >"$smc/fan2_min"
+printf '5779\n' >"$smc/fan2_max"
+printf '1900\n' >"$smc/fan3_input"
+expect_output "readable inputs only, no bounds from the fan before" hwmon smc-gaps \
+  "$(printf 'platform_sensor\t%s\ttemp\tTemperature 2\nplatform_sensor\t%s\tpower\tPower 2\nfan\t%s\t2\tLeft Fan\t1200\t5779\nfan\t%s\t3\tFan 3\t0\t0' \
+    "$smc/temp2_input" "$smc/power2_input" "$smc/fan2_input" "$smc/fan3_input")"
+
+echo "Cards and connectors without readings before the real card - they do not stop the search"
+mkdir -p "$work/late-card/card0" "$work/late-card"/{card0-DP-1,card1}/device "$work/late-card/card2/device/hwmon"/hwmon{0,1,2}
+printf '7\n' >"$work/late-card/card2/device/gpu_busy_percent"
+printf '47000\n' >"$work/late-card/card2/device/hwmon/hwmon1/temp1_input"
+printf '99000\n' >"$work/late-card/card2/device/hwmon/hwmon2/temp1_input"
+check "late-card" late-card gpu_busy "card2"
+check "late-card" late-card gpu_temp "card2/device/hwmon/hwmon1/temp1_input"
+
+echo "Winning card without a temperature - no stale temperature from the losing card"
+card stale-temp card0 "" "" "60000"
+card stale-temp card1 "9" "" ""
+check "stale-temp" stale-temp gpu_busy "card1"
+check "stale-temp" stale-temp gpu_temp EMPTY
+
+echo "Block devices - whole disks only, in name order"
+block_devices disks sda sdb nvme0n1 nvme0n1p1 mmcblk0 vda
+mkdir "$work/disks/sda1" "$work/disks/dm-0" "$work/disks/md0"
+printf '1\n' >"$work/disks/sda1/partition"
+printf '1\n' >"$work/disks/nvme0n1p1/partition"
+expect_output "partitions and virtual devices stay out" block disks \
+  "$(printf 'disk\t%s\n' mmcblk0 nvme0n1 sda sdb vda)"
+
+echo "Loop, ram, zram, floppy and optical devices - left out also when they have a device entry"
+block_devices not-disks loop0 ram0 zram0 fd0 sr0 sda
+expect_output "only the real disk next to devices that are not disks" block not-disks "$(printf 'disk\tsda')"
+
+echo "Machine without any known hardware - no output and no error"
+mkdir -p "$work/bare"
+expect_output "bare machine" block bare ""
+
+echo "Speed limit - the script runs at most once for each fixture"
+fixtures=("$work"/*/)
+if (( runs <= ${#fixtures[@]} )); then echo "  ok   $runs runs for ${#fixtures[@]} fixtures"; else
+  echo "  FAIL $runs runs for ${#fixtures[@]} fixtures"; failures=$((failures+1)); fi
 
 echo
 if (( failures == 0 )); then echo "all discovery fixtures passed"; else
