@@ -377,6 +377,43 @@ The runs of `make test` overlap, so its result is "not slower".
 30 repeat runs of `make test` passed.
 No test was removed.
 
+## Slice 13: the bar builds the icon button only in Icon mode
+
+The widget built two bar buttons at load, one for the text and one for the icon, and showed one of them.
+The icon button is now built when the display mode is `Icon` for the first time, and stays built after that.
+`BuiltWhenNeeded` moved from `MonitorContent.qml` to its own file, because both files use it now.
+
+A temporary offscreen script loaded the modules of the Omarchy shell first and measured the CPU time of the main thread.
+Old and new ran in turn, 25 times each.
+
+| Median | Before | After |
+|---|---|---|
+| CPU time to load the widget, mode `Both` | 3.45 ms | 2.77 ms |
+| CPU time to load one more widget, mode `Both` | 1.72 ms | 1.32 ms |
+| CPU time to load the widget, mode `Icon` | 3.38 ms | 3.53 ms |
+| CPU time of the first change from `Both` to `Icon` | 0.17 ms | 0.82 ms |
+| Objects before the first open, without the core cells | 68 | 47 |
+| Objects in the open popup without platform sensors | 230 | 209 |
+| The same with one sensor and one fan | 323 | 302 |
+| The same with the curve editor | 390 | 369 |
+
+The default mode is `Both`, and each mode except `Icon` has the gain.
+The mode `Icon` costs about 0.15 ms more at load, because it still builds both buttons: the bar gives the settings to the widget only after the load.
+
+The old and the new version gave the same items and the same pixels in 20 states: the modes Both, Icon, CPU, Icon and Both, on a horizontal and a vertical bar, with a normal and a critical reading.
+`qmllint` gave 517 warnings and gives 514.
+
+The checks in `tests/qml-smoke.test.sh` that lock the gain in:
+
+- The limits are 5% above 47, 209, 302 and 369 objects. The old version fails all four.
+- In Icon mode the widget must have the width of the icon button, and the popup must be anchored to it.
+  A left click must open the popup. A right click must change the mode and show only the text button, with its own width and anchor.
+  These clicks had no test before.
+
+Seven deliberate changes made the test fail: an icon button that is always built, always visible, never built or removed when hidden, one without a click handler, an anchor on the wrong button, and a width from the wrong button.
+`make test` is not slower: 304 ms before and 297 ms after, the median of 30 pairs.
+No test was removed.
+
 ## Not worth a change
 
 - `Panel.qml` and `Metrics.qml` both call `sample()` when the panel opens. Quickshell merges the two reloads of one file: `loaded` fires once, and an open takes about 49 read calls with or without the second `sample()`.
@@ -386,8 +423,12 @@ No test was removed.
 - The reads of the seven `/proc` files with their parsers take about 0.37 ms of each sample: 0.12 ms for `/proc/stat` and 0.03 to 0.05 ms for each other file.
 - `parseCpu` drops a core when its idle or I/O wait time goes down. This did not occur once on blade in four minutes: 2,801 samples of all cores, at intervals of 0.1, 1, 2 and 5 s.
 
+- The rest of the load: `Metrics.qml` takes about 0.74 ms when its types are already loaded. One `FileView` takes 0.03 to 0.06 ms, and one process that starts takes 0.13 ms. Each of them is thus below 5% of the load of 2.77 ms.
+- The swap row is built also on a machine without swap. Without it the median of the first open went from 9.20 to 8.99 ms in 25 runs, which is about 2% and within the noise.
+
 ## Next candidates
 
-- The load of the widget takes about 3.5 ms of CPU time when the modules of the shell are already loaded. The 29 ms in slice 2 were mostly those modules, which the real shell loads anyway.
-  The bar button that the current mode does not show takes about 1 ms of it (3.5 ms with both buttons, 2.6 ms without the icon button). `Metrics.qml` takes about 1.2 ms, and the closed popup takes no measurable time.
+- The first open takes about 8.7 ms of CPU time. Two parts are built but not always shown. Each was removed in a copy and measured 100 times in turn:
+  - The value text in each core cell is hidden when the cells are narrow, as with 16 threads. Without it the median goes from 8.72 to 8.18 ms, which is about 6%.
+  - The GPU row is hidden on a machine without GPU readings. Without it the median goes from 8.72 to 8.23 ms, which is 4 to 6%.
 - The QML smoke test (about 0.27 s) still sets the time of `make test`. Most of it is real work: Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, and the exit about 20 ms.

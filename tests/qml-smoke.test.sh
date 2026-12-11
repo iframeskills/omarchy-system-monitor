@@ -4,13 +4,13 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 shell_dir="${OMARCHY_SHELL_DIR:-/usr/share/omarchy/shell}"
 
-closed_baseline=67
+closed_baseline=47
 closed_limit=$(( closed_baseline * 105 / 100 ))
-open_baseline=230
+open_baseline=209
 open_limit=$(( open_baseline * 105 / 100 ))
-sensor_baseline=323
+sensor_baseline=302
 sensor_limit=$(( sensor_baseline * 105 / 100 ))
-curve_baseline=390
+curve_baseline=369
 curve_limit=$(( curve_baseline * 105 / 100 ))
 open_limit_ms=100
 ready_limit_ms=1000

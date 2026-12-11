@@ -264,6 +264,29 @@ ShellRoot {
     return ""
   }
 
+  function iconModeFault() {
+    var icon = buttonsWithTooltip()[0]
+    var popup = findAll(loader.item, function(node) { return node.anchorItem !== undefined && node.owner === loader.item })[0]
+    var anchorFault = function(name, button) {
+      var anchor = popup.anchorItem
+      if (!anchor || !anchor.visible) return "popup-anchor-hidden-" + name
+      var offset = anchor.mapToItem(button, 0, 0)
+      return offset.x === 0 && offset.y === 0 && anchor.width === button.width && anchor.height === button.height ? "" : "popup-anchor-" + name
+    }
+    if (icon.text !== loader.item.heroGlyph) return "icon-mode-button '" + icon.text + "'"
+    if (loader.item.implicitWidth !== loader.item.separatorSpace + icon.implicitWidth) return "icon-mode-width " + loader.item.implicitWidth
+    if (anchorFault("icon", icon) !== "") return anchorFault("icon", icon)
+    pointer.mouseClick(icon, icon.width / 2, icon.height / 2, Qt.LeftButton, Qt.NoModifier, -1)
+    if (!loader.item.opened) return "icon-click-did-not-open"
+    loader.item.close()
+    pointer.mouseClick(icon, icon.width / 2, icon.height / 2, Qt.RightButton, Qt.NoModifier, -1)
+    var shown = buttonsWithTooltip()
+    if (loader.item.barMode !== "Adaptive" || shown.length !== 1 || shown[0] === icon) return "icon-right-click-mode " + loader.item.barMode + " " + shown.length
+    if (shown[0].text.indexOf("CPU ") !== 0) return "text-button-after-icon '" + shown[0].text + "'"
+    if (loader.item.implicitWidth !== loader.item.separatorSpace + shown[0].implicitWidth) return "text-mode-width " + loader.item.implicitWidth
+    return anchorFault("text", shown[0])
+  }
+
   function finish() {
     var content = popupContents()[0]
     loader.item.close()
@@ -280,7 +303,7 @@ ShellRoot {
     loader.item.parent = hoverWindow.contentItem
     loader.item.width = 300
     loader.item.height = 30
-    var tooltipFault = hoverFault("Both") || hoverFault("Icon")
+    var tooltipFault = hoverFault("Both") || hoverFault("Icon") || iconModeFault()
     if (tooltipFault !== "") { report(tooltipFault); return }
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
       + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects

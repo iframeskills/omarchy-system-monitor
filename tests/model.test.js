@@ -270,6 +270,7 @@ test("repository does not ship machine-specific paths or secrets", () => {
     "MonitorContent.qml",
     "ShownReadings.qml",
     "FanRow.qml",
+    "BuiltWhenNeeded.qml",
     "ActionButton.qml"
   ]
   for (const file of tracked) {

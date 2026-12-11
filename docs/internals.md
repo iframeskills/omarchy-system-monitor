@@ -242,9 +242,13 @@ A `Loader` builds the content on the first open, because the closed content cost
 `buildContent` runs before the popup opens, so the popup never opens empty.
 The content stays loaded after that, so the scroll position and an unsaved fan curve survive a close.
 
-The SENSORS section, the FANS section and the fan curve editor are `BuiltWhenNeeded`.
+The SENSORS section, the FANS section and the fan curve editor are `BuiltWhenNeeded` (`BuiltWhenNeeded.qml`).
 Each one is built when the machine first needs it, so a machine without platform sensors never builds them.
 After that it stays built and only hides, so an unsaved fan curve also survives a change of the fan mode.
+
+The icon button of the bar in `Panel.qml` is also `BuiltWhenNeeded`, so only the display mode `Icon` builds it.
+It must stay built when the mode changes, because a right-click on that button starts the change.
+The text button is always built, because the bar gives the settings to the widget only after the load.
 
 The plugin has its own `Loader` and does not use the `content` property of the Omarchy `KeyboardPanel`, because the first Omarchy 4 releases may not have that property.
 

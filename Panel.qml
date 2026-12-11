@@ -550,17 +550,20 @@ Panel {
     onLoaded: root.themePalette = Model.parseThemeColors(text())
   }
 
-  BarIconButton {
+  BuiltWhenNeeded {
     id: iconButton
     anchors.fill: parent
     anchors.leftMargin: root.separatorSpace
-    visible: root.iconOnly
-    bar: root.bar
-    text: root.heroGlyph
-    active: root.warning || root.critical
-    activeColor: root.critical ? root.urgent : root.warningColor
-    tooltipText: root.hoverTooltipText(iconButton)
-    onPressed: function(buttonCode) { root.barPressed(buttonCode) }
+    needed: root.iconOnly
+    sourceComponent: BarIconButton {
+      id: icon
+      bar: root.bar
+      text: root.heroGlyph
+      active: root.warning || root.critical
+      activeColor: root.critical ? root.urgent : root.warningColor
+      tooltipText: root.hoverTooltipText(icon)
+      onPressed: function(buttonCode) { root.barPressed(buttonCode) }
+    }
   }
 
   MonitorPopup {
