@@ -226,12 +226,16 @@ make test
 ```
 
 `make test-speed` runs `make test` once to warm up and then five more times.
-It fails when the median time is 2 s or more. A host with fewer than 4 CPUs
-skips it with a message. The limit and the reason for it are in
-`tests/limits.json`. The QML smoke test keeps object-count baselines at the
-top of `tests/qml-smoke.test.sh`, with a limit of 5% above each baseline.
-Lower a baseline when a change builds fewer objects. Raise a limit or a
-baseline only with the approval of the project owner.
+It fails when the median time is 1 s or more, the length of the fixed wait
+that PR 14 removed from the QML smoke test. A host with fewer than 4 CPUs
+skips it with a message. The no-mistakes gate runs it after `make test`. The
+limit and the reason for it are in `tests/limits.json`. The QML smoke test
+keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. The
+object walk visits each object once, so a count is also the work of the walk.
+The test fails when a count is more than 5% above its baseline. It also fails
+when a count is more than 5% below its baseline, and the message gives the new
+count: lower the baseline to that count. Raise a limit or a baseline only with
+the approval of the project owner.
 
 ```sh
 make test-speed

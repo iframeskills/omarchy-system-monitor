@@ -5,15 +5,10 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 shell_dir="${OMARCHY_SHELL_DIR:-/usr/share/omarchy/shell}"
 
 closed_baseline=47
-closed_limit=$(( closed_baseline * 105 / 100 ))
 open_baseline=225
-open_limit=$(( open_baseline * 105 / 100 ))
 gpu_baseline=245
-gpu_limit=$(( gpu_baseline * 105 / 100 ))
 sensor_baseline=338
-sensor_limit=$(( sensor_baseline * 105 / 100 ))
 curve_baseline=405
-curve_limit=$(( curve_baseline * 105 / 100 ))
 open_limit_ms=100
 ready_limit_ms=1000
 idle_limit_ms=50
@@ -84,6 +79,13 @@ fail() {
   failures=$((failures + 1))
 }
 
+check_objects() {
+  local count=$1 baseline=$2 what=$3
+  local limit=$(( baseline * 105 / 100 ))
+  (( count <= limit )) || fail "$what has $count objects, the limit is $limit (5% above the baseline $baseline)"
+  (( count * 100 >= baseline * 95 )) || fail "$what has $count objects, more than 5% below the baseline $baseline: lower the baseline to $count"
+}
+
 if [[ "$report" =~ $result ]]; then
   closed_objects="${BASH_REMATCH[1]}"
   open_objects="${BASH_REMATCH[2]}"
@@ -94,11 +96,11 @@ if [[ "$report" =~ $result ]]; then
   ready_ms="${BASH_REMATCH[8]}"
   ready_queue_ms="${BASH_REMATCH[9]}"
   idle_ms="${BASH_REMATCH[10]}"
-  (( closed_objects <= closed_limit )) || fail "the widget has $closed_objects objects before the first open, the limit is $closed_limit (5% above the baseline $closed_baseline)"
-  (( open_objects <= open_limit )) || fail "without a GPU and platform sensors the open widget has $open_objects objects, the limit is $open_limit (5% above the baseline $open_baseline)"
-  (( gpu_objects <= gpu_limit )) || fail "with a GPU the open widget has $gpu_objects objects, the limit is $gpu_limit (5% above the baseline $gpu_baseline)"
-  (( sensor_objects <= sensor_limit )) || fail "with a platform sensor and a fan the open widget has $sensor_objects objects, the limit is $sensor_limit (5% above the baseline $sensor_baseline)"
-  (( curve_objects <= curve_limit )) || fail "with the fan curve editor the open widget has $curve_objects objects, the limit is $curve_limit (5% above the baseline $curve_baseline)"
+  check_objects "$closed_objects" "$closed_baseline" "the widget before the first open"
+  check_objects "$open_objects" "$open_baseline" "the open widget without a GPU and platform sensors"
+  check_objects "$gpu_objects" "$gpu_baseline" "the open widget with a GPU"
+  check_objects "$sensor_objects" "$sensor_baseline" "the open widget with a platform sensor and a fan"
+  check_objects "$curve_objects" "$curve_baseline" "the open widget with the fan curve editor"
   (( open_ms < open_limit_ms )) || fail "in $attempt runs the first open needed $open_ms ms besides the wait for a free CPU, the limit is $open_limit_ms ms"
   ! too_slow_to_ready "$ready_ms" "$ready_queue_ms" || fail "in $attempt runs the widget needed $ready_ms ms from load to the applied fan curve and waited only $ready_queue_ms ms of it for a free CPU, the limit is $ready_limit_ms ms"
   (( idle_ms < idle_limit_ms )) || fail "in $attempt runs the test waited $idle_ms ms for nothing but the theme fade, the limit is $idle_limit_ms ms"
