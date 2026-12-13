@@ -4,6 +4,7 @@ const fs = require("node:fs")
 const os = require("node:os")
 const path = require("node:path")
 const { spawnSync } = require("node:child_process")
+const { performance } = require("node:perf_hooks")
 
 const root = path.join(__dirname, "..")
 const STEPS = [
@@ -14,6 +15,17 @@ const STEPS = [
   "jsv-file-length run .",
   "node --test"
 ]
+
+test("make test completes in under two seconds", { skip: process.env.SYSMON_TIMING_RUN === "1" }, () => {
+  const env = { ...process.env, SYSMON_TIMING_RUN: "1" }
+  for (const name of ["MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "GNUMAKEFLAGS"]) delete env[name]
+  const start = performance.now()
+  const result = spawnSync("make", ["-C", root, "test"], { env, encoding: "utf8", timeout: 2000 })
+  const elapsed = performance.now() - start
+  assert.ifError(result.error)
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.ok(elapsed < 2000, `make test took ${elapsed.toFixed(0)} ms; limit is 2000 ms`)
+})
 
 function runMake(t, stepBody) {
   const work = fs.mkdtempSync(path.join(os.tmpdir(), "system-monitor-make-"))
