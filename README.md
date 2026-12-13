@@ -215,7 +215,7 @@ state is the widget configuration managed by Omarchy in
 ## Development
 
 Validate the manifest and run the tests from a checkout. `make test` runs the
-checks that the no-mistakes gate runs: the manifest JSON, the model tests, the
+checks that the no-mistakes gate runs before `make test-speed`: the manifest JSON, the model tests, the
 QML logic tests, the comment check, the sensor discovery fixtures and a QML smoke test that loads
 the popup in an offscreen shell. The steps run at the same time. It needs `make`, `jq`, Node 18.1 or later,
 `quickshell` and the Omarchy shell in `/usr/share/omarchy/shell`.
@@ -223,6 +223,22 @@ the popup in an offscreen shell. The steps run at the same time. It needs `make`
 ```sh
 omarchy plugin validate .
 make test
+```
+
+`make test-speed` runs `make test` once to warm up and then five more times.
+It fails when the median time is 1 s or more, the length of the fixed wait
+that PR 14 removed from the QML smoke test. A host with fewer than 4 CPUs
+skips it with a message. The no-mistakes gate runs it after `make test`. The
+limit and the reason for it are in `tests/limits.json`. The QML smoke test
+keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. The
+object walk visits each object once, so a count is also the work of the walk.
+The test fails when a count is more than 5% above its baseline. It also fails
+when a count is more than 5% below its baseline, and the message gives the new
+count: lower the baseline to that count. Raise a limit or a baseline only with
+the approval of the project owner.
+
+```sh
+make test-speed
 ```
 
 Changes inside an installed plugin directory normally hot-reload. Restart the
