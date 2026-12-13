@@ -1,0 +1,14 @@
+{
+  "make-test-time": {
+    "metric": "median wall time of make test after one warm-up run",
+    "unit": "ms",
+    "limit": 2000,
+    "runs": 5,
+    "deviceProfile": {
+      "minCpus": 4,
+      "description": "a developer machine with 4 or more CPUs, quickshell and the Omarchy shell"
+    },
+    "command": "make test-speed",
+    "reason": "make test is the check that a developer runs after each edit. PR 14 cut it from about 4.8 s to about 0.6 s. Above 2 s the wait is long enough that a developer stops running it after each edit, and a return of a fixed wait in the QML smoke test crosses it."
+  }
+}

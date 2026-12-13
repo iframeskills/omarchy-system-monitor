@@ -225,6 +225,18 @@ omarchy plugin validate .
 make test
 ```
 
+`make test-speed` runs `make test` once to warm up and then five more times.
+It fails when the median time is 2 s or more. A host with fewer than 4 CPUs
+skips it with a message. The limit and the reason for it are in
+`tests/limits.json`. The QML smoke test keeps object-count baselines at the
+top of `tests/qml-smoke.test.sh`, with a limit of 5% above each baseline.
+Lower a baseline when a change builds fewer objects. Raise a limit or a
+baseline only with the approval of the project owner.
+
+```sh
+make test-speed
+```
+
 Changes inside an installed plugin directory normally hot-reload. Restart the
 shell if a QML component remains cached:
 
