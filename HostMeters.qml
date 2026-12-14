@@ -52,14 +52,14 @@ Rectangle {
     Item {
       width: host.expanded ? host.width - 2 * host.inset
         : Math.min(name.implicitWidth, host.vertical ? host.meterWidth : Style.space(65))
-      height: host.expanded ? name.implicitHeight : Math.ceil(nameMetrics.tightBoundingRect(host.hostname).height)
+      height: host.expanded ? name.implicitHeight : Math.ceil(nameMetrics.tightBoundingRect.height)
 
-      FontMetrics { id: nameMetrics; font: name.font }
+      TextMetrics { id: nameMetrics; font: name.font; text: host.hostname }
 
       Text {
         id: name
         width: parent.width
-        y: host.expanded ? 0 : -baselineOffset - nameMetrics.tightBoundingRect(host.hostname).y
+        y: host.expanded ? 0 : -baselineOffset - nameMetrics.tightBoundingRect.y
         text: host.hostname
         textFormat: Text.PlainText
         elide: Text.ElideRight
@@ -81,12 +81,12 @@ Rectangle {
           required property string modelData
           required property int index
           readonly property real value: host.values[index]
-          readonly property rect labelBounds: labelMetrics.tightBoundingRect(modelData)
+          readonly property rect labelBounds: labelMetrics.tightBoundingRect
           width: host.expanded ? host.width - host.inset * 2 : host.meterWidth
           height: host.expanded ? Math.max(label.implicitHeight, result.implicitHeight)
             : Math.ceil(labelBounds.height) + track.height + Style.space(3)
 
-          FontMetrics { id: labelMetrics; font: label.font }
+          TextMetrics { id: labelMetrics; font: label.font; text: metric.modelData }
 
           Text {
             id: label
