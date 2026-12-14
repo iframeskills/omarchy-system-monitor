@@ -65,7 +65,7 @@ Rectangle {
         elide: Text.ElideRight
         color: host.hostnameColor
         font.family: host.panel.fontFamily
-        font.pixelSize: host.expanded ? Style.font.caption : Style.font.body
+        font.pixelSize: host.expanded || host.vertical ? Style.font.caption : Style.font.body
         font.bold: true
       }
     }
