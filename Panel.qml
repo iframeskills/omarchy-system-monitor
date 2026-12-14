@@ -444,7 +444,7 @@ Panel {
 
   visible: true
   readonly property bool showSeparator: !button.vertical
-  readonly property int separatorSpace: showSeparator ? Style.space(12) : 0
+  readonly property int separatorSpace: showSeparator ? Style.space(8) : 0
   implicitWidth: separatorSpace + (iconOnly ? iconButton.implicitWidth : button.implicitWidth)
   implicitHeight: iconOnly ? iconButton.implicitHeight : button.implicitHeight
 
@@ -487,7 +487,7 @@ Panel {
     anchors.leftMargin: Style.space(4)
     anchors.verticalCenter: parent.verticalCenter
     width: 1
-    height: parent.height * 0.5
+    height: Style.space(12)
     color: root.chartGrid
   }
 
@@ -498,7 +498,7 @@ Panel {
     visible: !root.iconOnly
     bar: root.bar
     readonly property bool segmented: root.barMode === "Both" && !vertical
-    fixedWidth: root.paired && !vertical ? root.paired.implicitWidth + Style.space(8) : -1
+    fixedWidth: root.paired && !vertical ? root.paired.implicitWidth : -1
     fixedHeight: root.paired && vertical ? root.paired.implicitHeight + Style.space(6) : -1
     labelVisible: !root.paired
     text: root.barLabel()

@@ -20,10 +20,19 @@ Rectangle {
     : expanded ? panel.foreground : (panel.themePalette.yellow || panel.foreground)
   implicitWidth: layout.implicitWidth + inset * 2
   implicitHeight: layout.implicitHeight + (expanded ? inset * 2 : Style.space(8))
-  color: remote ? Qt.rgba(meterColor.r, meterColor.g, meterColor.b, 0.11) : "transparent"
+  color: remote && (expanded || vertical) ? Qt.rgba(meterColor.r, meterColor.g, meterColor.b, 0.11) : "transparent"
+
+  Rectangle {
+    visible: host.remote && !host.expanded && !host.vertical
+    anchors.left: parent.left
+    anchors.verticalCenter: parent.verticalCenter
+    width: 1
+    height: Style.space(12)
+    color: Qt.rgba(host.panel.foreground.r, host.panel.foreground.g, host.panel.foreground.b, 0.18)
+  }
 
   Item {
-    visible: host.remote && !host.expanded
+    visible: host.remote && !host.expanded && host.vertical
     anchors.left: parent.left
     anchors.top: parent.top
     width: host.vertical ? host.width : Style.space(3)
