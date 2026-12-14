@@ -53,6 +53,17 @@ case "\$*" in *" status") printf '{"daemon":{"active":true}}\n' ;; esac
 SUDO
 chmod +x "$work/bin/sudo"
 
+cat >"$work/bin/ssh" <<'SSH'
+#!/bin/sh
+case " $* " in
+  *" -- fixture sh -s "*) ;;
+  *) exit 1 ;;
+esac
+printf 'cpu 10 0 0 90\t1000\t540\t94\ncpu 28 0 0 172\t1000\t540\t94\n'
+exec sleep 20
+SSH
+chmod +x "$work/bin/ssh"
+
 run_shell() {
   rm -f "$work/sudo.log"
   HOME="$work/home" SMOKE_PLUGIN_DIR="$root" QT_QPA_PLATFORM=offscreen PATH="$work/bin:$PATH" \

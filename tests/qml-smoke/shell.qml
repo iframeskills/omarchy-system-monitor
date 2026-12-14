@@ -354,6 +354,57 @@ ShellRoot {
     loader.item.height = 30
     var tooltipFault = hoverFault("Both") || hoverFault("Icon") || iconModeFault()
     if (tooltipFault !== "") { report(tooltipFault); return }
+    poll.stop()
+    loader.item.settings = { barMode: "Paired", remoteHost: "fixture" }
+    loader.item.open()
+    pairedCheck.start()
+  }
+
+  Timer {
+    id: pairedCheck
+    interval: 10
+    repeat: true
+    onTriggered: {
+      var pair = loader.item.paired
+      if (pair && pair.host === "disconnected") {
+        if (pair.remoteDetail !== "Offline") return
+        stop()
+        loader.item.settings = { barMode: "Both" }
+        if (loader.item.paired) { shell.report("remote sampler survived mode change"); return }
+        shell.reportSuccess()
+        return
+      }
+      if (!pair || pair.remoteValues[0] !== 18) return
+      stop()
+      var groups = shell.findAll(loader.item, function(node) {
+        return node.remote === true && node.hostname === "fixture" && node.visible
+      })
+      if (groups.length !== 2 || !groups.some(function(node) { return node.expanded })) {
+        shell.report("missing paired bar or popup"); return
+      }
+      for (var group of groups) {
+        var meter = shell.findAll(group, function(node) { return node.modelData === "GPU" && node.value === 94 })[0]
+        if (!meter || group.width <= 0) { shell.report("missing remote GPU meter"); return }
+        var track = meter.children[1]
+        if (!(track.width > 0) || !shell.near(track.children[0].width / track.width, 0.94)) {
+          shell.report("wrong remote GPU fill"); return
+        }
+      }
+      if (pair.remoteValues[1] !== 46) { shell.report("wrong remote memory"); return }
+      var watchdog = shell.findAll(pair.stream, function(node) { return node.interval === 45000 })[0]
+      watchdog.triggered()
+      if (pair.remoteValues[2] !== -1 || !pair.remoteDetail.startsWith("Stale")) {
+        shell.report("stale GPU still displayed"); return
+      }
+      loader.item.settings = { barMode: "Paired", remoteHost: "disconnected" }
+      if (pair.remoteValues[2] !== -1 || pair.remoteDetail.includes("ago")) {
+        shell.report("old host readings survived"); return
+      }
+      restart()
+    }
+  }
+
+  function reportSuccess() {
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
       + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects
       + " openMs=" + openMs + " openCpuMs=" + openCpuMs

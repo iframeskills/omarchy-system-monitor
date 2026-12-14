@@ -18,6 +18,15 @@ const previousStat = [
   "cpu1 700 0 350 85000 0 0 0 0 0 0"
 ].join("\n")
 
+test("remote snapshots distinguish initial CPU, idle GPU and missing readings", () => {
+  const first = Model.parseRemoteSample("cpu  10 0 0 90\t1000\t400\t0", null)
+  assert.deepEqual(first.values, [-1, 60, 0])
+  const next = Model.parseRemoteSample("cpu  19 0 0 91\t1000\t0\t94", first.snapshot)
+  assert.deepEqual(next.values, [90, 100, 94])
+  assert.deepEqual(Model.parseRemoteSample("cpu  19 0 0 91\t1000\t\t-", next.snapshot).values, [-1, -1, -1])
+  assert.equal(Model.parseRemoteSample("login banner", next.snapshot), null)
+})
+
 test("cpu parser derives overall and per-core usage from consecutive samples", () => {
   const parsed = Model.parseCpu(sampleStat, Model.parseCpu(previousStat, null).snapshot)
   assert.ok(parsed.overall >= 0 && parsed.overall <= 100)
