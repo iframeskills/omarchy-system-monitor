@@ -12,30 +12,62 @@ Rectangle {
   property bool expanded: false
   property bool vertical: false
   property string detail: ""
-  readonly property int gap: Style.space(4)
-  readonly property int inset: Style.space(expanded ? 7 : 3)
+  readonly property int gap: Style.space(expanded ? 4 : 7)
+  readonly property int inset: Style.space(expanded ? 7 : vertical ? 3 : 8)
   readonly property int meterWidth: Style.space(24)
+  readonly property color meterColor: expanded ? panel.accent : (panel.themePalette.cyan || panel.accent)
+  readonly property color hostnameColor: remote ? meterColor
+    : expanded ? panel.foreground : (panel.themePalette.yellow || panel.foreground)
   implicitWidth: layout.implicitWidth + inset * 2
-  implicitHeight: layout.implicitHeight + (expanded ? inset * 2 : 0)
-  color: remote ? Qt.rgba(panel.accent.r, panel.accent.g, panel.accent.b, 0.11) : "transparent"
+  implicitHeight: layout.implicitHeight + (expanded ? inset * 2 : Style.space(8))
+  color: remote ? Qt.rgba(meterColor.r, meterColor.g, meterColor.b, 0.11) : "transparent"
+
+  Item {
+    visible: host.remote && !host.expanded
+    anchors.left: parent.left
+    anchors.top: parent.top
+    width: host.vertical ? host.width : Style.space(3)
+    height: host.vertical ? Style.space(3) : host.height
+
+    Repeater {
+      model: 2
+      Rectangle {
+        required property int index
+        x: host.vertical ? 0 : index * Style.space(2)
+        y: host.vertical ? index * Style.space(2) : 0
+        width: host.vertical ? host.width : Style.space(1)
+        height: host.vertical ? Style.space(1) : host.height
+        color: host.meterColor
+      }
+    }
+  }
 
   Grid {
     id: layout
     anchors.centerIn: parent
     verticalItemAlignment: Grid.AlignVCenter
     columns: host.expanded || host.vertical ? 1 : 2
-    spacing: host.gap
+    spacing: host.expanded ? host.gap : Style.space(8)
 
-    Text {
-      text: host.hostname
-      textFormat: Text.PlainText
-      elide: Text.ElideRight
+    Item {
       width: host.expanded ? host.width - 2 * host.inset
-        : Math.min(implicitWidth, host.vertical ? host.meterWidth : Style.space(65))
-      color: host.remote ? host.panel.accent : host.panel.foreground
-      font.family: host.panel.fontFamily
-      font.pixelSize: Style.font.caption
-      font.bold: true
+        : Math.min(name.implicitWidth, host.vertical ? host.meterWidth : Style.space(65))
+      height: host.expanded ? name.implicitHeight : Math.ceil(nameMetrics.tightBoundingRect.height)
+
+      TextMetrics { id: nameMetrics; font: name.font; text: host.hostname }
+
+      Text {
+        id: name
+        width: parent.width
+        y: host.expanded ? 0 : -baselineOffset - nameMetrics.tightBoundingRect.y
+        text: host.hostname
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        color: host.hostnameColor
+        font.family: host.panel.fontFamily
+        font.pixelSize: host.expanded || host.vertical ? Style.font.caption : Style.font.body
+        font.bold: true
+      }
     }
 
     Grid {
@@ -49,12 +81,16 @@ Rectangle {
           required property string modelData
           required property int index
           readonly property real value: host.values[index]
+          readonly property rect labelBounds: labelMetrics.tightBoundingRect
           width: host.expanded ? host.width - host.inset * 2 : host.meterWidth
           height: host.expanded ? Math.max(label.implicitHeight, result.implicitHeight)
-            : label.implicitHeight + track.height + 1
+            : Math.ceil(labelBounds.height) + track.height + Style.space(3)
+
+          TextMetrics { id: labelMetrics; font: label.font; text: metric.modelData }
 
           Text {
             id: label
+            y: host.expanded ? 0 : -baselineOffset - metric.labelBounds.y
             text: metric.modelData
             color: host.panel.foreground
             font.family: host.panel.fontFamily
@@ -67,16 +103,17 @@ Rectangle {
             anchors.leftMargin: host.expanded ? Style.space(45) : 0
             anchors.right: parent.right
             anchors.rightMargin: host.expanded ? result.width + host.gap : 0
-            y: host.expanded ? (parent.height - height) / 2 : label.height + 1
-            height: Style.space(host.expanded ? 9 : 3)
-            color: host.panel.trackColor
+            y: host.expanded ? (parent.height - height) / 2 : Math.ceil(metric.labelBounds.height) + Style.space(3)
+            height: Style.space(host.expanded ? 9 : 4)
+            color: host.expanded ? host.panel.trackColor
+              : Qt.rgba(host.panel.foreground.r, host.panel.foreground.g, host.panel.foreground.b, 0.25)
 
             Rectangle {
               visible: metric.value >= 0
               width: parent.width * Math.max(0, Math.min(100, metric.value)) / 100
               height: parent.height
               color: metric.value >= host.panel.criticalThreshold ? host.panel.stressCriticalColor
-                : metric.value >= host.panel.warningThreshold ? host.panel.stressWarningColor : host.panel.accent
+                : metric.value >= host.panel.warningThreshold ? host.panel.stressWarningColor : host.meterColor
             }
 
             Rectangle {
