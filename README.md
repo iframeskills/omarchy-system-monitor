@@ -184,6 +184,7 @@ The server needs no installed agent.
 The first CPU reading appears after two samples.
 A dash marks a missing reading.
 After a disconnect or 45 seconds without a valid sample, the widget clears the server meters and retries with backoff.
+The dashboard then shows `Offline` or `Stale` with the age of the last sample.
 
 ## Configure
 
@@ -217,11 +218,13 @@ packages or files outside Omarchy's plugin configuration.
 ## Dependencies and privacy
 
 There are no third-party packages or services to install. The plugin uses
-`bash` and `df`, which are part of a standard Omarchy installation. `btop` is
+`bash` and `df`, which are part of a standard Omarchy installation. The
+Paired display also uses `ssh`. `btop` is
 optional and is only launched when you request it. See [Development](#development)
 for test requirements.
 
-All monitoring stays on-device. The plugin does not use the network, write a
+Monitoring stays on-device, except in the Paired display, which reads the
+configured server over your own SSH connection. The plugin does not write a
 metrics database, collect credentials, or send telemetry. Its only persistent
 state is the widget configuration managed by Omarchy in
 `~/.config/omarchy/shell.json`.
