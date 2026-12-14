@@ -394,12 +394,6 @@ Panel {
     lines.push("Load " + loadText() + (interfaceName !== "" ? " · " + interfaceName : ""))
     lines.push("Net ↓ " + formatRate(metrics.networkDownBps) + " ↑ " + formatRate(metrics.networkUpBps))
     lines.push("Disk R " + formatRate(metrics.diskReadBps) + " · W " + formatRate(metrics.diskWriteBps))
-    if (barMode === "Paired" && paired) {
-      lines[0] = Model.escapeMarkup(paired.localName) + " · " + lines[0]
-      var remote = paired.remoteValues
-      lines.push(Model.escapeMarkup(paired.remoteName) + " · CPU " + percent(remote[0])
-        + " · MEM " + percent(remote[1]) + " · GPU " + percent(remote[2]) + " · " + paired.remoteDetail)
-    }
     lines.push("Right-click cycles display · Middle-click opens btop")
     return lines.join("\n")
   }
@@ -524,7 +518,7 @@ Panel {
     sourceComponent: PairedMeters {
       panel: root
       localReadings: metrics
-      showAge: root.opened || button.tooltipHovered
+      showAge: root.opened
       host: root.remoteHost
       vertical: button.vertical
     }

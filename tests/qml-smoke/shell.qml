@@ -364,8 +364,22 @@ ShellRoot {
     id: pairedCheck
     interval: 10
     repeat: true
+    property var killedSampler: null
     onTriggered: {
       var pair = loader.item.paired
+      if (killedSampler) {
+        if (killedSampler.running) return
+        var killed = killedSampler
+        killedSampler = null
+        if (!pair.remoteDetail.startsWith("Stale")) { stop(); shell.report("watchdog exit dropped stale"); return }
+        killed.exited(255, 0)
+        if (pair.remoteDetail.split(" · ")[0] !== "Offline") { stop(); shell.report("failed reconnect still stale"); return }
+        loader.item.settings = { barMode: "Paired", remoteHost: "disconnected" }
+        if (pair.remoteValues[2] !== -1 || pair.remoteDetail.includes("ago")) {
+          stop(); shell.report("old host readings survived"); return
+        }
+        return
+      }
       if (pair && pair.host === "disconnected") {
         if (pair.remoteDetail !== "Offline") return
         stop()
@@ -396,10 +410,7 @@ ShellRoot {
       if (pair.remoteValues[2] !== -1 || !pair.remoteDetail.startsWith("Stale")) {
         shell.report("stale GPU still displayed"); return
       }
-      loader.item.settings = { barMode: "Paired", remoteHost: "disconnected" }
-      if (pair.remoteValues[2] !== -1 || pair.remoteDetail.includes("ago")) {
-        shell.report("old host readings survived"); return
-      }
+      killedSampler = shell.findAll(pair.stream, function(node) { return node.stdout !== undefined })[0]
       restart()
     }
   }

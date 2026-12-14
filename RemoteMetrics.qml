@@ -10,6 +10,7 @@ Item {
   property var snapshot: null
   property var sample: [-1, -1, -1]
   property string status: "Waiting"
+  property bool stalled: false
   property double receivedAt: 0
   property double now: 0
   property int retryMs: 2000
@@ -48,6 +49,7 @@ Item {
     interval: 45000
     onTriggered: {
       stream.status = "Stale"
+      stream.stalled = true
       stream.sample = [-1, -1, -1]
       process.running = false
     }
@@ -60,7 +62,8 @@ Item {
     onStarted: timeout.restart()
     onExited: {
       timeout.stop()
-      if (stream.status !== "Stale") stream.status = "Offline"
+      if (!stream.stalled) stream.status = "Offline"
+      stream.stalled = false
       stream.sample = [-1, -1, -1]
       stream.snapshot = null
       stream.now = Date.now()

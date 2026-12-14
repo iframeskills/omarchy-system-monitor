@@ -490,6 +490,67 @@ test("load parser property: whitespace-separated non-negative triples round-trip
   }
 })
 
+function randomCpuLine(random, base) {
+  const counters = base.map(value => value + Math.floor(random() * 5000))
+  return { counters, line: "cpu" + counters.map(value => " ".repeat(1 + Math.floor(random() * 2)) + value).join("") }
+}
+
+function randomCounters(random) {
+  const count = 4 + Math.floor(random() * 7)
+  return Array.from({ length: count }, () => Math.floor(random() * 1000000))
+}
+
+test("remote sample parser property: valid lines give bounded readings and exact memory", () => {
+  const random = seededRandom(20261214)
+  for (let run = 0; run < 500; run++) {
+    const first = randomCpuLine(random, randomCounters(random))
+    const second = randomCpuLine(random, first.counters)
+    const total = 1 + Math.floor(random() * 64000000)
+    const available = Math.floor(random() * (total + 1))
+    const gpu = Math.floor(random() * 101)
+    const previous = random() < 0.5 ? null : Model.parseRemoteSample(first.line + "\t1\t0\t0", null).snapshot
+    const line = [second.line, total, available, gpu].join("\t")
+    const record = Model.parseRemoteSample(line, previous)
+    assert.ok(record, JSON.stringify(line))
+    const [cpu, memory, shownGpu] = record.values
+    assert.ok(cpu === -1 || (cpu >= 0 && cpu <= 100), JSON.stringify([line, cpu]))
+    if (previous) assert.notEqual(cpu, -1, JSON.stringify(line))
+    assert.equal(memory, 100 * (total - available) / total, JSON.stringify(line))
+    assert.equal(shownGpu, gpu, JSON.stringify(line))
+  }
+})
+
+test("remote sample parser property: lines without four tab fields or a cpu first field are rejected", () => {
+  const random = seededRandom(1214)
+  const badFirstFields = ["", "login banner", "cpu0 1 2 3 4", "cpux 1 2 3 4", "cpu 1 2 3", "Welcome to relic", "cpu 1 2 x 4"]
+  for (let run = 0; run < 500; run++) {
+    const valid = randomCpuLine(random, randomCounters(random)).line
+    let fields
+    if (random() < 0.5) {
+      const count = [0, 1, 2, 3, 5, 6, 7][Math.floor(random() * 7)]
+      fields = Array.from({ length: count }, (_, i) => i === 0 ? valid : String(Math.floor(random() * 1000)))
+    } else {
+      fields = [badFirstFields[Math.floor(random() * badFirstFields.length)], "1000", "400", "50"]
+    }
+    const line = fields.join("\t")
+    assert.equal(Model.parseRemoteSample(line, null), null, JSON.stringify(line))
+  }
+})
+
+test("remote sample parser property: a GPU field that is not 0 to 100 in digits is unavailable", () => {
+  const random = seededRandom(424243)
+  const junk = ["", "-", "abc", "1.5", "-3", " 50", "50 ", "0x10", "+7", "1e2"]
+  for (let run = 0; run < 500; run++) {
+    const gpu = random() < 0.5
+      ? junk[Math.floor(random() * junk.length)]
+      : String(101 + Math.floor(random() * 100000))
+    const line = [randomCpuLine(random, randomCounters(random)).line, "1000", "400", gpu].join("\t")
+    const record = Model.parseRemoteSample(line, null)
+    assert.ok(record, JSON.stringify(line))
+    assert.equal(record.values[2], -1, JSON.stringify(line))
+  }
+})
+
 test("load and uptime parsers read the first fields and mark junk unavailable", () => {
   assert.deepEqual(Model.parseLoad("0.52 1.58 2.59 1/1234 5678\n"), { one: 0.52, five: 1.58, fifteen: 2.59 })
   assert.deepEqual(Model.parseLoad("x y z"), { one: -1, five: -1, fifteen: -1 })
