@@ -19,7 +19,7 @@ Grid {
   readonly property string remoteDetail: stream ? stream.detail : (host ? "Invalid SSH host" : "Set a remote SSH host")
   property var stream: null
   columns: vertical ? 1 : 2
-  spacing: Style.space(5)
+  spacing: vertical ? Style.space(5) : 0
 
   Instantiator {
     model: pair.validHost ? [pair.host] : []
