@@ -99,6 +99,17 @@ function parseMemory(raw) {
   }
 }
 
+function parseRemoteSample(line, previous) {
+  var fields = String(line).split("\t")
+  if (fields.length !== 4 || !/^cpu(?:\s+\d+){4,}\s*$/.test(fields[0])) return null
+  var cpu = parseCpu(fields[0], previous)
+  var total = Number(fields[1])
+  var available = Number(fields[2])
+  var validMemory = /^\d+$/.test(fields[1]) && /^\d+$/.test(fields[2]) && total > 0 && available <= total
+  var gpu = /^\d+$/.test(fields[3]) && Number(fields[3]) <= 100 ? Number(fields[3]) : -1
+  return { snapshot: cpu.snapshot, values: [cpu.overall, validMemory ? 100 * (total - available) / total : -1, gpu] }
+}
+
 function parseLoad(raw) {
   var text = String(raw || "").trim()
   var fields = text === "" ? [] : text.split(/\s+/)
@@ -311,6 +322,7 @@ function parseThemeColors(raw) {
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     parseCpu: parseCpu,
+    parseRemoteSample: parseRemoteSample,
     parseMemory: parseMemory,
     parseLoad: parseLoad,
     parseUptime: parseUptime,

@@ -54,8 +54,8 @@ PanelKeyCatcher {
 
       PanelHero {
         width: parent.width
-        title: metrics.hostname !== "" ? metrics.hostname : "System Monitor"
-        meta: "Up " + root.formatUptime(shown.uptimeSeconds) + " · Load " + root.loadText()
+        title: root.paired ? "System Monitor" : metrics.hostname !== "" ? metrics.hostname : "System Monitor"
+        meta: (root.paired ? root.paired.localName + " · " : "") + "Up " + root.formatUptime(shown.uptimeSeconds) + " · Load " + root.loadText()
         foreground: root.foreground
         fontFamily: root.fontFamily
 
@@ -82,7 +82,36 @@ PanelKeyCatcher {
 
       PanelSeparator { foreground: root.foreground }
 
+      Loader {
+        width: parent.width
+        active: content.root.opened && content.root.paired !== null
+        visible: active
+        sourceComponent: Column {
+          spacing: Style.space(4)
+          HostMeters {
+            width: parent.width
+            expanded: true
+            panel: content.root
+            hostname: content.root.paired?.localName ?? "Local"
+            values: content.root.paired?.localValues ?? [-1, -1, -1]
+            detail: content.root.thermalTileTitle() + " " + content.root.thermalTileValue()
+              + (content.root.hasGpuVram ? " · VRAM " + content.root.gpuVramDetail() : "")
+              + (content.root.hasGpuTemperature ? " · GPU " + content.root.gpuTemperatureText() : "")
+          }
+          HostMeters {
+            width: parent.width
+            expanded: true
+            remote: true
+            panel: content.root
+            hostname: content.root.paired?.remoteName ?? "Remote"
+            values: content.root.paired?.remoteValues ?? [-1, -1, -1]
+            detail: (values[2] >= 0 ? "AMD GPU · " : "") + (content.root.paired?.remoteDetail ?? "")
+          }
+        }
+      }
+
       Row {
+        visible: !content.root.paired
         width: parent.width
         spacing: Style.space(8)
 
@@ -119,7 +148,7 @@ PanelKeyCatcher {
 
       BuiltWhenNeeded {
         width: parent.width
-        needed: root.hasGpu
+        needed: root.hasGpu && !root.paired
 
         sourceComponent: Row {
           spacing: Style.space(8)

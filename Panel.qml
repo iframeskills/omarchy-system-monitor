@@ -25,6 +25,8 @@ Panel {
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   readonly property string barMode: String(setting("barMode", "Both"))
+  readonly property string remoteHost: String(setting("remoteHost", "")).trim()
+  readonly property var paired: pairedLoader.item
   readonly property bool iconOnly: barMode === "Icon"
   readonly property var alarmThresholds: Model.alarmThresholds(setting("warningPercent", 70), setting("criticalPercent", 90))
   readonly property real warningThreshold: alarmThresholds.warning
@@ -404,6 +406,7 @@ Panel {
     var modes = hasGpuUsage
       ? ["Adaptive", "CPU", "Memory", "GPU", "Temp", "Both", "Icon"]
       : ["Adaptive", "CPU", "Memory", "Temp", "Both", "Icon"]
+    if (remoteHost || barMode === "Paired") modes.splice(modes.indexOf("Icon"), 0, "Paired")
     var index = modes.indexOf(barMode)
     var next = modes[(index + 1) % modes.length]
     settings = Object.assign({}, settings, { barMode: next })
@@ -495,14 +498,30 @@ Panel {
     visible: !root.iconOnly
     bar: root.bar
     readonly property bool segmented: root.barMode === "Both" && !vertical
+    fixedWidth: root.paired && !vertical ? root.paired.implicitWidth + Style.space(8) : -1
+    fixedHeight: root.paired && vertical ? root.paired.implicitHeight + Style.space(6) : -1
+    labelVisible: !root.paired
     text: root.barLabel()
     fontSize: Style.font.caption
     horizontalMargin: 6
     foreground: segmented ? "transparent" : root.foreground
-    active: !segmented && (root.warning || root.critical)
+    active: !root.paired && !segmented && (root.warning || root.critical)
     activeColor: root.critical ? root.urgent : root.warningColor
     tooltipText: root.hoverTooltipText(button)
     onPressed: function(buttonCode) { root.barPressed(buttonCode) }
+  }
+
+  Loader {
+    id: pairedLoader
+    active: root.barMode === "Paired"
+    anchors.centerIn: button
+    sourceComponent: PairedMeters {
+      panel: root
+      localReadings: metrics
+      showAge: root.opened
+      host: root.remoteHost
+      vertical: button.vertical
+    }
   }
 
   component ThemeFade: Behavior {

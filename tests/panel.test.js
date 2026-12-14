@@ -15,7 +15,7 @@ const FUNCTIONS = [
   "gpuTemperatureText", "gpuVramDetail", "tooltipText", "hoverTooltipText"
 ]
 
-const BINDINGS = ["alarmThresholds", "warningThreshold", "criticalThreshold", "hasGpuUsage", "hasGpuTemperature", "hasGpuVram", "hasGpu"]
+const BINDINGS = ["remoteHost", "alarmThresholds", "warningThreshold", "criticalThreshold", "hasGpuUsage", "hasGpuTemperature", "hasGpuVram", "hasGpu"]
 
 const STRESS_COLORS = { normal: "foreground", warning: "stress-warning", critical: "stress-critical" }
 
@@ -137,6 +137,12 @@ test("right-click cycles through every mode in order and skips GPU without a GPU
   const unknown = panel({}, { barMode: "Legacy" })
   unknown.fns.cycleBarMode()
   assert.equal(unknown.scope.settings.barMode, "Adaptive")
+})
+
+test("the configured remote adds Paired after Both", () => {
+  const { fns, scope } = panel({}, { barMode: "Both", setting: (key, fallback) => key === "remoteHost" ? "server" : fallback })
+  fns.cycleBarMode()
+  assert.equal(scope.settings.barMode, "Paired")
 })
 
 test("right-click saves the next mode through the shell", () => {

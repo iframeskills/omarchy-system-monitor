@@ -54,7 +54,7 @@ omarchy restart shell
 | Action | Result |
 | --- | --- |
 | Left-click | Open or close the dashboard |
-| Right-click | Cycle `Adaptive` → `CPU` → `Memory` → `Both` → `Icon` (`GPU` is added to the cycle automatically when a card publishes a utilization counter) |
+| Right-click | Cycle the bar display. The cycle includes `GPU` when available and `Paired` when a remote host is configured. |
 | Middle-click | Open `btop` |
 | `R` while open | Refresh metrics now |
 | `B` while open | Open `btop` |
@@ -172,13 +172,28 @@ The helper is invoked through a targeted sudoers rule
 (`NOPASSWD: /usr/local/bin/asahi-fanctl`); it validates every argument
 (mode whitelist, per-fan RPM bounds) before touching sysfs.
 
+## Paired meters
+
+In **Setup → Plugins → System Monitor**, enter the server’s SSH alias in **Remote SSH host** and select **Paired** under **Bar display**.
+The alias must already work with noninteractive SSH and a known host key.
+Each host gets labeled CPU, memory, and GPU meters.
+Click the widget for full-width bars, exact percentages, and the age of the server sample.
+
+Paired mode opens one SSH session and reads Linux CPU and memory counters and the first readable AMD GPU busy counter every 15 seconds.
+The server needs no installed agent.
+The first CPU reading appears after two samples.
+A dash marks a missing reading.
+After a disconnect or 45 seconds without a valid sample, the widget clears the server meters and retries with backoff.
+The dashboard then shows `Offline` or `Stale` with the age of the last sample.
+
 ## Configure
 
 Open **Setup → Plugins → System Monitor** to change these values:
 
 | Setting | Default | Range or behavior |
 | --- | ---: | --- |
-| Bar display | Both | `Adaptive`, `CPU`, `Memory`, `GPU`, `Both`, or `Icon` (glyph only; still tints at warning/critical) |
+| Bar display | Both | `Adaptive`, `CPU`, `Memory`, `GPU`, `Both`, `Paired`, or `Icon` (glyph only; still tints at warning/critical) |
+| Remote SSH host | Empty | SSH alias used by the Paired display |
 | Closed refresh | 5 s | 2–60 seconds |
 | Open refresh | 2 s | 1–10 seconds |
 | Warning threshold | 70% | 50–95% |
@@ -203,11 +218,13 @@ packages or files outside Omarchy's plugin configuration.
 ## Dependencies and privacy
 
 There are no third-party packages or services to install. The plugin uses
-`bash` and `df`, which are part of a standard Omarchy installation. `btop` is
+`bash` and `df`, which are part of a standard Omarchy installation. The
+Paired display also uses `ssh`. `btop` is
 optional and is only launched when you request it. See [Development](#development)
 for test requirements.
 
-All monitoring stays on-device. The plugin does not use the network, write a
+Monitoring stays on-device, except in the Paired display, which reads the
+configured server over your own SSH connection. The plugin does not write a
 metrics database, collect credentials, or send telemetry. Its only persistent
 state is the widget configuration managed by Omarchy in
 `~/.config/omarchy/shell.json`.
