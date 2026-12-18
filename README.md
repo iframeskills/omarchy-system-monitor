@@ -181,7 +181,7 @@ Click the widget for full-width bars, exact percentages, and the age of the serv
 
 Paired mode opens one SSH session and reads Linux CPU and memory counters and the first readable AMD GPU busy counter every 15 seconds.
 The same session sends the server's swap and `df -P -k -l -T` output once a minute, so the capacity section shows the root filesystem, swap and local disks of each host under its name.
-The server's disk read stops after 5 seconds; its disk rows stay until 3 minutes pass without a full reading, then the section says `No disk reading`.
+The server's disk read stops after 5 seconds; its disk rows stay until 3 minutes after the last full reading, then the section says `No disk reading`, and swap goes 3 minutes after the last reading.
 The server needs no installed agent.
 The first CPU reading appears after two samples.
 A dash marks a missing reading.
