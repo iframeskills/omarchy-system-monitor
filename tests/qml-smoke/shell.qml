@@ -405,8 +405,15 @@ ShellRoot {
         }
       }
       if (pair.remoteValues[1] !== 46) { shell.report("wrong remote memory"); return }
-      var capacityFault = remoteCapacityFault(["Root filesystem 25", "Swap 50", "boot 10"])
+      var capacityFault = remoteCapacityFault(["Root filesystem 25", "Swap 75", "boot 10"])
       if (capacityFault !== "") { shell.report(capacityFault); return }
+      pair.stream.diskAt -= 180000
+      pair.stream.accept("capacity\t2097152\t1048576")
+      var agedFault = remoteCapacityFault(["Swap 50"], "No disk reading")
+      if (agedFault !== "") { shell.report("aged " + agedFault); return }
+      shell.findAll(pair.stream, function(node) { return node.interval === 180000 })[0].triggered()
+      var silentFault = remoteCapacityFault([], "No disk reading")
+      if (silentFault !== "") { shell.report("silent " + silentFault); return }
       var watchdog = shell.findAll(pair.stream, function(node) { return node.interval === 45000 })[0]
       watchdog.triggered()
       if (pair.remoteValues[2] !== -1 || !pair.remoteDetail.startsWith("Stale")) {

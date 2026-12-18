@@ -685,9 +685,9 @@ PanelKeyCatcher {
             }
 
             Text {
-              visible: remoteCapacity.capacity === null
+              visible: !remoteCapacity.capacity?.root && remoteCapacity.extras.length === 0
               width: parent.width
-              text: content.root.paired?.remoteDetail || "Waiting"
+              text: remoteCapacity.capacity ? "No disk reading" : content.root.paired?.remoteDetail || "Waiting"
               textFormat: Text.PlainText
               wrapMode: Text.Wrap
               color: root.muted
