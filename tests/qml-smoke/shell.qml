@@ -405,14 +405,48 @@ ShellRoot {
         }
       }
       if (pair.remoteValues[1] !== 46) { shell.report("wrong remote memory"); return }
+      var capacityFault = remoteCapacityFault(["Root filesystem 25", "Swap 75", "boot 10"])
+      if (capacityFault !== "") { shell.report(capacityFault); return }
+      var expiry = shell.findAll(pair.stream, function(node) { return node.interval === 15000 && node.repeat })[0]
+      pair.stream.diskAt -= 130000
+      pair.stream.accept("capacity\t2097152\t1048576")
+      expiry.triggered()
+      var keptFault = remoteCapacityFault(["Root filesystem 25", "Swap 50", "boot 10"])
+      if (keptFault !== "") { shell.report("kept " + keptFault); return }
+      pair.stream.diskAt -= 50000
+      expiry.triggered()
+      var agedFault = remoteCapacityFault(["Swap 50"], "No disk reading")
+      if (agedFault !== "") { shell.report("aged " + agedFault); return }
+      pair.stream.swapAt -= 180000
+      expiry.triggered()
+      var silentFault = remoteCapacityFault([], "No disk reading")
+      if (silentFault !== "") { shell.report("silent " + silentFault); return }
       var watchdog = shell.findAll(pair.stream, function(node) { return node.interval === 45000 })[0]
       watchdog.triggered()
       if (pair.remoteValues[2] !== -1 || !pair.remoteDetail.startsWith("Stale")) {
         shell.report("stale GPU still displayed"); return
       }
+      var staleFault = remoteCapacityFault([], "Stale")
+      if (staleFault !== "") { shell.report("stale " + staleFault); return }
       killedSampler = shell.findAll(pair.stream, function(node) { return node.stdout !== undefined })[0]
       restart()
     }
+  }
+
+  function remoteCapacityFault(expected, status) {
+    var pair = loader.item.paired
+    var group = findAll(loader.item, function(node) { return node.capacity !== undefined && node.extras !== undefined })[0]
+    if (!group || !group.visible) return "missing remote capacity group"
+    var shown = function(start, text) {
+      return findAll(start, function(node) { return node.font !== undefined && node.visible && String(node.text).startsWith(text) }).length > 0
+    }
+    if (!shown(group.parent.parent, pair.localName) || !shown(group, pair.remoteName)) return "missing capacity host names"
+    if (status && !shown(group, status)) return "missing remote capacity status " + status
+    var rows = findAll(group, function(node) { return node.percentValue !== undefined && node.visible }).map(function(node) {
+      return node.label + " " + Math.round(node.percentValue)
+    })
+    if (JSON.stringify(rows) !== JSON.stringify(expected)) return "remote capacity rows " + JSON.stringify(rows)
+    return ""
   }
 
   function reportSuccess() {

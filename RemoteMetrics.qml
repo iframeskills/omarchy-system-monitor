@@ -9,6 +9,9 @@ Item {
   required property bool showAge
   property var snapshot: null
   property var sample: [-1, -1, -1]
+  property var capacity: null
+  property double diskAt: 0
+  property double swapAt: 0
   property string status: "Waiting"
   property bool stalled: false
   property double receivedAt: 0
@@ -18,6 +21,17 @@ Item {
   readonly property string detail: [status, age].filter(Boolean).join(" · ")
 
   function accept(line) {
+    var disks = Model.parseRemoteCapacity(line)
+    if (disks) {
+      swapAt = Date.now()
+      if (disks.root || disks.extras.length > 0) diskAt = swapAt
+      else if (capacity) {
+        disks.root = capacity.root
+        disks.extras = capacity.extras
+      }
+      capacity = disks
+      return
+    }
     var record = Model.parseRemoteSample(line, snapshot)
     if (!record) return
     snapshot = record.snapshot
@@ -45,12 +59,30 @@ Item {
   }
 
   Timer {
+    running: stream.capacity !== null
+    interval: 15000
+    repeat: true
+    onTriggered: {
+      var at = Date.now()
+      var disks = at - stream.diskAt < 180000
+      var swap = at - stream.swapAt < 180000
+      if (disks && swap) return
+      stream.capacity = {
+        root: disks ? stream.capacity.root : null,
+        extras: disks ? stream.capacity.extras : [],
+        swap: swap ? stream.capacity.swap : { total: 0, used: 0, percent: -1 }
+      }
+    }
+  }
+
+  Timer {
     id: timeout
     interval: 45000
     onTriggered: {
       stream.status = "Stale"
       stream.stalled = true
       stream.sample = [-1, -1, -1]
+      stream.capacity = null
       process.running = false
     }
   }
@@ -65,6 +97,7 @@ Item {
       if (!stream.stalled) stream.status = "Offline"
       stream.stalled = false
       stream.sample = [-1, -1, -1]
+      stream.capacity = null
       stream.snapshot = null
       stream.now = Date.now()
       retry.interval = stream.retryMs

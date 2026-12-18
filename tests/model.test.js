@@ -698,3 +698,73 @@ test("disk parser splits only the lines of the watched disks", context => {
   assert.deepEqual(work.result, { readBytes: 3000 * 512, writeBytes: 7000 * 512 })
   assertWithinFivePercent(work.pieces, 9 + 20, "pieces of text")
 })
+
+const relicDf = [
+  "Filesystem       Type     1024-blocks      Used Available Capacity Mounted on",
+  "dev              devtmpfs     7949248         0   7949248       0% /dev",
+  "run              tmpfs        8110312     13256   8097056       1% /run",
+  "efivarfs         efivarfs         128        78        46      63% /sys/firmware/efi/efivars",
+  "/dev/mapper/root btrfs      247943168 183965216  61429568      75% /",
+  "tmpfs            tmpfs        8110312      1056   8109256       1% /dev/shm",
+  "/dev/mapper/root btrfs      247943168 183965216  61429568      75% /var/log",
+  "/dev/mapper/root btrfs      247943168 183965216  61429568      75% /home",
+  "tmpfs            tmpfs        8110312    321036   7789276       4% /tmp",
+  "/dev/sda1        vfat         2093040    304652   1788388      15% /boot",
+  "tmpfs            tmpfs        1622060     51652   1570408       4% /run/user/1000"
+]
+
+function capacityLine(swapTotal, swapFree, dfLines) {
+  return ["capacity", swapTotal, swapFree].concat(dfLines).join("\t")
+}
+
+test("a capacity line from the paired host gives its root, swap and other local disks", () => {
+  const capacity = Model.parseRemoteCapacity(capacityLine("24334600", "23988844", relicDf))
+  assert.deepEqual(capacity.root, { mount: "/", total: 247943168 * 1024, used: 183965216 * 1024, percent: 100 * 183965216 / 247943168 })
+  assert.deepEqual(capacity.extras.map(entry => entry.mount), ["/boot"])
+  assert.equal(capacity.extras[0].used, 304652 * 1024)
+  assert.deepEqual(capacity.swap, { total: 24334600 * 1024, used: (24334600 - 23988844) * 1024, percent: 100 * (24334600 - 23988844) / 24334600 })
+})
+
+test("a capacity line without swap or df rows shows no swap and no disks", () => {
+  assert.deepEqual(Model.parseRemoteCapacity("capacity\t0\t0"), { root: null, extras: [], swap: { total: 0, used: 0, percent: -1 } })
+  assert.deepEqual(Model.parseRemoteCapacity(capacityLine("", "", [relicDf[0]])).swap, { total: 0, used: 0, percent: -1 })
+})
+
+function randomDfRow(random) {
+  const types = ["btrfs", "ext4", "vfat", "xfs", "tmpfs", "devtmpfs", "efivarfs", "overlay", "fuse.sshfs"]
+  const mounts = ["/", "/home", "/boot", "/mnt/data", "/mnt/My Disk", "/run", "/tmp", "/var/log"]
+  const total = Math.floor(random() * 4000000000)
+  const used = Math.floor(random() * (total + 1))
+  const device = random() < 0.3 ? "tmpfs" : "/dev/sd" + "abc"[Math.floor(random() * 3)] + (1 + Math.floor(random() * 2))
+  return [device, types[Math.floor(random() * types.length)], total, used, total - used, "1%", mounts[Math.floor(random() * mounts.length)]].join(" ")
+}
+
+test("remote line property: each line is read as either a load sample or a capacity reading, never both", () => {
+  const random = seededRandom(20261218)
+  for (let run = 0; run < 500; run++) {
+    const rows = [relicDf[0]].concat(Array.from({ length: Math.floor(random() * 8) }, () => randomDfRow(random)))
+    const capacity = capacityLine(String(Math.floor(random() * 64000000)), String(Math.floor(random() * 64000000)), rows)
+    const sample = [randomCpuLine(random, randomCounters(random)).line, "1000", "400", "50"].join("\t")
+    assert.equal(Model.parseRemoteSample(capacity, null), null, JSON.stringify(capacity))
+    assert.ok(Model.parseRemoteCapacity(capacity), JSON.stringify(capacity))
+    assert.equal(Model.parseRemoteCapacity(sample), null, JSON.stringify(sample))
+    assert.ok(Model.parseRemoteSample(sample, null), JSON.stringify(sample))
+  }
+})
+
+test("remote line property: capacity swap reads back the sent total and used, or none when the fields are not valid", () => {
+  const random = seededRandom(1218)
+  const junk = ["", "-", "abc", "1.5", "-3", " 50", "0x10", "1e2"]
+  for (let run = 0; run < 500; run++) {
+    const total = Math.floor(random() * 64000000)
+    const free = Math.floor(random() * 64000000)
+    const totalField = random() < 0.2 ? junk[Math.floor(random() * junk.length)] : String(total)
+    const freeField = random() < 0.2 ? junk[Math.floor(random() * junk.length)] : String(free)
+    const swap = Model.parseRemoteCapacity(capacityLine(totalField, freeField, [relicDf[0]])).swap
+    const valid = totalField === String(total) && freeField === String(free) && total > 0 && free <= total
+    const expected = valid
+      ? { total: total * 1024, used: (total - free) * 1024, percent: 100 * (total - free) / total }
+      : { total: 0, used: 0, percent: -1 }
+    assert.deepEqual(swap, expected, JSON.stringify([totalField, freeField]))
+  }
+})

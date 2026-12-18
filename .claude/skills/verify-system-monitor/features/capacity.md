@@ -6,6 +6,7 @@ The capacity section lists root, swap and every local on-disk filesystem from `d
 
 - `capacity-list` parsed filesystems from `df`.
 - `capacity-dedupe` subvolumes on one device shown once.
+- `capacity-remote` in Paired mode, the server's root, swap and local disks under its name, from the `capacity` line that `sample-remote.sh` sends once a minute.
 
 ## How to get to it (user POV)
 
@@ -19,6 +20,8 @@ Preconditions:
 
 - **Sample.** Run `sample.sh /tmp/vsm-cap`.
 - **Proof.** `jq .filesystems /tmp/vsm-cap/model.json` has `/` once, and no `tmpfs` or `overlay` entry, although `/tmp/vsm-cap/df.txt` has them.
+
+- **Remote.** Run `timeout 5 sh sample-remote.sh <host>`: the second line starts with `capacity`, then swap total and free in KiB, then the `df` rows, all separated by tabs.
 
 ## Gotchas
 
