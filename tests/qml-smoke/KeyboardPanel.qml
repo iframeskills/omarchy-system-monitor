@@ -13,7 +13,10 @@ Item {
   default property alias contentItem: contentHolder.children
 
   function fittedContentWidth(width, cap) { return Math.round(Number(width) || 1) }
-  function fittedContentHeight(implicitHeight, cap) { return Math.round(Number(implicitHeight) || 0) }
+  function fittedContentHeight(implicitHeight, cap) {
+    var desired = Number(implicitHeight) || 0
+    return Math.round(cap !== undefined && Number(cap) > 0 ? Math.min(desired, Number(cap)) : desired)
+  }
 
   Item {
     id: contentHolder

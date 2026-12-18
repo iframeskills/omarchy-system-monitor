@@ -407,6 +407,14 @@ ShellRoot {
       if (pair.remoteValues[1] !== 46) { shell.report("wrong remote memory"); return }
       var capacityFault = remoteCapacityFault(["Root filesystem 25", "Swap 75", "boot 10"])
       if (capacityFault !== "") { shell.report(capacityFault); return }
+      var popup = shell.findAll(loader.item, function(node) { return node.anchorItem !== undefined && node.owner === loader.item })[0]
+      var shownContent = shell.popupContents()[0]
+      var sensorSpecs = shell.metrics.platformSensorSpecs
+      shell.metrics.platformSensorSpecs = []
+      if (popup.height < Math.round(shownContent.columnHeight)) {
+        shell.report("popup cuts off its content " + popup.height + " < " + shownContent.columnHeight); return
+      }
+      shell.metrics.platformSensorSpecs = sensorSpecs
       var expiry = shell.findAll(pair.stream, function(node) { return node.interval === 15000 && node.repeat })[0]
       pair.stream.diskAt -= 130000
       pair.stream.accept("capacity\t2097152\t1048576")

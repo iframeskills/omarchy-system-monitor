@@ -231,9 +231,10 @@ Two looks depend on this:
   `mmcblk0` into `mmc0`.
 - A mount label is the last path segment (`/mnt/data` gives `data`). If two
   mounts share that name, they show the full path.
-- The panel height has a cap that grows with the extra disks, sensors,
-  charts and fan section. `fittedContentHeight` still shrinks to the screen
-  and the content.
+- The panel is as tall as its content. `fittedContentHeight` caps it at the
+  screen height, and the content scrolls when it does not fit. A fixed
+  estimate of the content height went out of date as sections were added,
+  and cut off the bottom of the panel on screens with room for all of it.
 
 ## MonitorPopup.qml: first open
 
