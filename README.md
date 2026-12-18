@@ -76,7 +76,7 @@ threshold, and its red from the critical threshold.
 | CPU temperature | `/sys/class/hwmon` (`coretemp`, `k10temp`, or `zenpower`) |
 | Platform sensors (Apple Silicon/Asahi) | `/sys/class/hwmon` (`macsmc_hwmon` labelled temps and power rails) |
 | GPU load, temperature, and VRAM | `/sys/class/drm/card*/device` (`gpu_busy_percent`, `hwmon`, `mem_info_vram_*`) |
-| Filesystem capacity | `df -P -k -l -T` |
+| Filesystem capacity | `df -P -k -l -T`, also on the Paired server |
 
 Temperature is shown when a supported package sensor is available. Apple
 Silicon Macs on Asahi have none — the SoC's die temperatures live in the PMU,
@@ -180,11 +180,12 @@ Each host gets labeled CPU, memory, and GPU meters.
 Click the widget for full-width bars, exact percentages, and the age of the server sample.
 
 Paired mode opens one SSH session and reads Linux CPU and memory counters and the first readable AMD GPU busy counter every 15 seconds.
+The same session sends the server's swap and `df -P -k -l -T` output once a minute, so the capacity section shows the root filesystem, swap and local disks of each host under its name.
 The server needs no installed agent.
 The first CPU reading appears after two samples.
 A dash marks a missing reading.
 After a disconnect or 45 seconds without a valid sample, the widget clears the server meters and retries with backoff.
-The dashboard then shows `Offline` or `Stale` with the age of the last sample.
+The dashboard then shows `Offline` or `Stale` with the age of the last sample, also in place of the server's capacity rows.
 
 ## Configure
 

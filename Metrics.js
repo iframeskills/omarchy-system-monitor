@@ -289,6 +289,28 @@ function parseFilesystems(raw) {
   return result
 }
 
+function splitRootFilesystem(filesystems) {
+  var result = { root: null, extras: [] }
+  for (var i = 0; i < filesystems.length; i++) {
+    if (filesystems[i].mount === "/") result.root = filesystems[i]
+    else result.extras.push(filesystems[i])
+  }
+  return result
+}
+
+function parseRemoteCapacity(line) {
+  var fields = String(line).split("\t")
+  if (fields.length < 3 || fields[0] !== "capacity") return null
+  var swapTotal = Number(fields[1]) * 1024
+  var swapFree = Number(fields[2]) * 1024
+  var validSwap = /^\d+$/.test(fields[1]) && /^\d+$/.test(fields[2]) && swapTotal > 0 && swapFree <= swapTotal
+  var capacity = splitRootFilesystem(parseFilesystems(fields.slice(3).join("\n")))
+  capacity.swap = validSwap
+    ? { total: swapTotal, used: swapTotal - swapFree, percent: 100 * (swapTotal - swapFree) / swapTotal }
+    : { total: 0, used: 0, percent: -1 }
+  return capacity
+}
+
 function peakValue(history) {
   var peak = 0
   if (!history) return peak
@@ -334,6 +356,8 @@ if (typeof module !== "undefined" && module.exports) {
     parseByteCount: parseByteCount,
     parseSensorValue: parseSensorValue,
     parseFilesystems: parseFilesystems,
+    splitRootFilesystem: splitRootFilesystem,
+    parseRemoteCapacity: parseRemoteCapacity,
     peakValue: peakValue,
     maximumPercent: maximumPercent,
     escapeMarkup: escapeMarkup,

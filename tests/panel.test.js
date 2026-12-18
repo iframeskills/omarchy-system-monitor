@@ -265,6 +265,8 @@ test("disk and mount labels stay short unless two mounts share a name", () => {
   assert.equal(mounts.fns.mountLabel("/mnt/a/data"), "/mnt/a/data")
   assert.equal(mounts.fns.mountLabel("/srv/media"), "media")
   assert.equal(mounts.fns.mountLabel("/"), "/")
+  assert.equal(mounts.fns.mountLabel("/mnt/a/data", [{ mount: "/mnt/a/data" }, { mount: "/boot" }]), "data")
+  assert.equal(mounts.fns.mountLabel("/srv/media", [{ mount: "/srv/media" }, { mount: "/mnt/media" }]), "/srv/media")
 })
 
 test("vram percent needs a total and a used reading", () => {

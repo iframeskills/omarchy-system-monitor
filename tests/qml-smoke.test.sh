@@ -59,7 +59,9 @@ case " $* " in
   *" -- fixture sh -s "*) ;;
   *) exit 1 ;;
 esac
-printf 'cpu 10 0 0 90\t1000\t540\t94\ncpu 28 0 0 172\t1000\t540\t94\n'
+printf 'cpu 10 0 0 90\t1000\t540\t94\n'
+printf 'capacity\t2097152\t1048576\tFilesystem Type 1024-blocks Used Available Capacity Mounted on\t/dev/vda2 btrfs 1000000 250000 750000 25%% /\ttmpfs tmpfs 4000 100 3900 3%% /tmp\t/dev/vda1 vfat 400000 40000 360000 10%% /boot\n'
+printf 'cpu 28 0 0 172\t1000\t540\t94\n'
 exec sleep 20
 SSH
 chmod +x "$work/bin/ssh"

@@ -638,6 +638,12 @@ PanelKeyCatcher {
 
         SectionHeading { title: "CAPACITY" }
 
+        CapacityHost {
+          visible: content.root.paired !== null
+          text: content.root.paired?.localName ?? ""
+          color: root.foreground
+        }
+
         CapacityRow {
           label: "Root filesystem"
           value: root.formatPair(metrics.filesystemUsed, metrics.filesystemTotal)
@@ -659,6 +665,60 @@ PanelKeyCatcher {
             label: root.mountLabel(modelData.mount)
             value: root.formatPair(modelData.used, modelData.total)
             percentValue: modelData.percent
+          }
+        }
+
+        BuiltWhenNeeded {
+          width: parent.width
+          needed: content.root.paired !== null
+
+          sourceComponent: Column {
+            id: remoteCapacity
+            readonly property var capacity: content.root.paired?.remoteCapacity ?? null
+            readonly property var extras: capacity ? capacity.extras : []
+            spacing: Style.space(6)
+            topPadding: Style.space(4)
+
+            CapacityHost {
+              text: content.root.paired?.remoteName ?? "Remote"
+              color: root.accent
+            }
+
+            Text {
+              visible: remoteCapacity.capacity === null
+              width: parent.width
+              text: content.root.paired?.remoteDetail || "Waiting"
+              textFormat: Text.PlainText
+              wrapMode: Text.Wrap
+              color: root.muted
+              font.family: root.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+
+            CapacityRow {
+              visible: remoteCapacity.capacity?.root ? true : false
+              label: "Root filesystem"
+              value: root.formatPair(remoteCapacity.capacity?.root?.used ?? 0, remoteCapacity.capacity?.root?.total ?? 0)
+              percentValue: remoteCapacity.capacity?.root?.percent ?? -1
+            }
+
+            CapacityRow {
+              visible: (remoteCapacity.capacity?.swap.total ?? 0) > 0
+              label: "Swap"
+              value: root.formatPair(remoteCapacity.capacity?.swap.used ?? 0, remoteCapacity.capacity?.swap.total ?? 0)
+              percentValue: remoteCapacity.capacity?.swap.percent ?? -1
+            }
+
+            Repeater {
+              model: remoteCapacity.extras
+
+              CapacityRow {
+                required property var modelData
+                label: root.mountLabel(modelData.mount, remoteCapacity.extras)
+                value: root.formatPair(modelData.used, modelData.total)
+                percentValue: modelData.percent
+              }
+            }
           }
         }
       }
@@ -948,6 +1008,15 @@ PanelKeyCatcher {
       value: sensorRow.meter
       fillColor: sensorRow.meterColor
     }
+  }
+
+  component CapacityHost: Text {
+    width: parent ? parent.width : 0
+    textFormat: Text.PlainText
+    elide: Text.ElideRight
+    font.family: root.fontFamily
+    font.pixelSize: Style.font.caption
+    font.bold: true
   }
 
   component CapacityRow: Column {

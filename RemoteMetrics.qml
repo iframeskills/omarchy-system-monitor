@@ -9,6 +9,7 @@ Item {
   required property bool showAge
   property var snapshot: null
   property var sample: [-1, -1, -1]
+  property var capacity: null
   property string status: "Waiting"
   property bool stalled: false
   property double receivedAt: 0
@@ -18,6 +19,11 @@ Item {
   readonly property string detail: [status, age].filter(Boolean).join(" · ")
 
   function accept(line) {
+    var disks = Model.parseRemoteCapacity(line)
+    if (disks) {
+      capacity = disks
+      return
+    }
     var record = Model.parseRemoteSample(line, snapshot)
     if (!record) return
     snapshot = record.snapshot
@@ -51,6 +57,7 @@ Item {
       stream.status = "Stale"
       stream.stalled = true
       stream.sample = [-1, -1, -1]
+      stream.capacity = null
       process.running = false
     }
   }
@@ -65,6 +72,7 @@ Item {
       if (!stream.stalled) stream.status = "Offline"
       stream.stalled = false
       stream.sample = [-1, -1, -1]
+      stream.capacity = null
       stream.snapshot = null
       stream.now = Date.now()
       retry.interval = stream.retryMs

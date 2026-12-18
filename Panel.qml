@@ -303,10 +303,10 @@ Panel {
     return segments[segments.length - 1] || String(mount)
   }
 
-  function mountLabel(mount) {
+  function mountLabel(mount, mounts) {
     var target = String(mount)
     var base = mountBasename(target)
-    var mounts = metrics.extraFilesystems
+    if (!mounts) mounts = metrics.extraFilesystems
     for (var i = 0; i < mounts.length; i++) {
       var other = String(mounts[i].mount)
       if (other !== target && mountBasename(other) === base) return target

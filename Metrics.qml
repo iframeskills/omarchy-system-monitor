@@ -671,18 +671,13 @@ Item {
     stdout: StdioCollector {
       waitForEnd: true
       onStreamFinished: {
-        var all = Model.parseFilesystems(text)
-        var extras = []
-        for (var i = 0; i < all.length; i++) {
-          if (all[i].mount === "/") {
-            root.filesystemPercent = all[i].percent
-            root.filesystemUsed = all[i].used
-            root.filesystemTotal = all[i].total
-          } else {
-            extras.push(all[i])
-          }
+        var capacity = Model.splitRootFilesystem(Model.parseFilesystems(text))
+        if (capacity.root) {
+          root.filesystemPercent = capacity.root.percent
+          root.filesystemUsed = capacity.root.used
+          root.filesystemTotal = capacity.root.total
         }
-        root.extraFilesystems = extras
+        root.extraFilesystems = capacity.extras
       }
     }
   }

@@ -16,6 +16,7 @@ Grid {
   readonly property string remoteName: host || "Remote"
   readonly property var localValues: [localReadings.cpuPercent, localReadings.memoryPercent, localReadings.gpuPercent]
   readonly property var remoteValues: stream ? stream.sample : [-1, -1, -1]
+  readonly property var remoteCapacity: stream ? stream.capacity : null
   readonly property string remoteDetail: stream ? stream.detail : (host ? "Invalid SSH host" : "Set a remote SSH host")
   property var stream: null
   columns: vertical ? 1 : 2
