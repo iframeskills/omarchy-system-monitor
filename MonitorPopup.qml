@@ -13,7 +13,7 @@ KeyboardPanel {
   open: root.opened && contentLoader.item !== null
   focusTarget: keyCatcher
   contentWidth: panel.fittedContentWidth(Style.space(380))
-  contentHeight: panel.fittedContentHeight(contentLoader.item ? contentLoader.item.columnHeight : 0, Style.space(600 + metrics.extraFilesystems.length * 40 + (root.paired?.remoteCapacity ? (root.paired.remoteCapacity.extras.length + 3) * 40 : 0) + (metrics.hasPlatformSensors ? metrics.platformSensors.length * 40 + (metrics.fanMode === "custom" ? 400 : 300) : 0)))
+  contentHeight: panel.fittedContentHeight(contentLoader.item ? contentLoader.item.columnHeight : 0)
 
   function buildContent() {
     contentLoader.active = true
