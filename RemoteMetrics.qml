@@ -21,7 +21,7 @@ Item {
   function accept(line) {
     var disks = Model.parseRemoteCapacity(line)
     if (disks) {
-      capacity = disks
+      if (disks.root || disks.extras.length > 0) capacity = disks
       return
     }
     var record = Model.parseRemoteSample(line, snapshot)
