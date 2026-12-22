@@ -34,9 +34,13 @@ function escapeMarkup(value) {
 var CPU_LINE = /^\s*cpu\d*(?:\s|$)/
 var DISK_LINE_NAME = /^\s*\S+\s+\S+\s+(\S+)/
 var MEMORY_FIELD_COUNT = 4
-var MEMORY_LINE = /^(MemTotal|MemAvailable|SwapTotal|SwapFree):\s+(\d+)/
+var MEMORY_LINE = /^(MemTotal|MemAvailable|SwapTotal|SwapFree):\s+(\d+)(?:\s+kB)?\s*$/
 
-function parseCpu(raw, previous) {
+function unsignedCounter(field) {
+  return /^\d+$/.test(field) ? Number(field) : NaN
+}
+
+function parseCpu(raw, previous, minimumCounters) {
   var lines = String(raw || "").split("\n")
   var snapshots = ({})
   var usages = ({})
@@ -45,19 +49,23 @@ function parseCpu(raw, previous) {
     if (!CPU_LINE.test(lines[i])) continue
     var fields = lines[i].trim().split(/\s+/)
 
-    var values = []
-    for (var field = 1; field <= 8; field++) values.push(finiteNumber(fields[field], 0))
+    if (fields.length <= (minimumCounters || 8)) continue
     var total = 0
-    for (var value = 0; value < values.length; value++) total += values[value]
-    var idle = values[3] + values[4]
+    var idle = 0
+    for (var field = 1; field <= 8 && field < fields.length; field++) {
+      var counter = unsignedCounter(fields[field])
+      total += counter
+      if (field === 4 || field === 5) idle += counter
+    }
+    if (!Number.isSafeInteger(total)) continue
     snapshots[fields[0]] = { total: total, idle: idle }
 
     var before = previous ? previous[fields[0]] : null
     if (!before) continue
     var totalDelta = total - before.total
     var idleDelta = idle - before.idle
-    if (totalDelta <= 0 || idleDelta < 0) continue
-    usages[fields[0]] = clamp((totalDelta - idleDelta) * 100 / totalDelta, 0, 100)
+    if (totalDelta <= 0 || idleDelta < 0 || idleDelta > totalDelta) continue
+    usages[fields[0]] = (totalDelta - idleDelta) * 100 / totalDelta
   }
 
   var cores = []
@@ -74,40 +82,49 @@ function parseCpu(raw, previous) {
   }
 }
 
+function memoryUsage(totalKiB, freeKiB) {
+  var total = totalKiB * 1024
+  var free = freeKiB * 1024
+  if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(free) || free < 0 || free > total) {
+    return { total: 0, used: 0, percent: -1 }
+  }
+  var used = total - free
+  return { total: total, used: used, percent: 100 * used / total }
+}
+
+function remoteMemoryUsage(total, free) {
+  return memoryUsage(unsignedCounter(total), unsignedCounter(free))
+}
+
 function parseMemory(raw) {
   var values = ({})
   var lines = String(raw || "").split("\n")
   for (var i = 0, found = 0; i < lines.length && found < MEMORY_FIELD_COUNT; i++) {
     var match = MEMORY_LINE.exec(lines[i])
     if (!match) continue
-    values[match[1]] = Number(match[2]) * 1024
+    values[match[1]] = Number(match[2])
     found++
   }
 
-  var total = values.MemTotal || 0
-  var available = values.MemAvailable || 0
-  var used = total > 0 ? Math.max(0, total - available) : 0
-  var swapTotal = values.SwapTotal || 0
-  var swapUsed = Math.max(0, swapTotal - (values.SwapFree || 0))
+  var memory = memoryUsage(values.MemTotal, values.MemAvailable)
+  var swap = memoryUsage(values.SwapTotal, values.SwapFree)
   return {
-    total: total,
-    used: used,
-    percent: total > 0 ? clamp(used * 100 / total, 0, 100) : -1,
-    swapTotal: swapTotal,
-    swapUsed: swapUsed,
-    swapPercent: swapTotal > 0 ? clamp(swapUsed * 100 / swapTotal, 0, 100) : -1
+    total: memory.total,
+    used: memory.used,
+    percent: memory.percent,
+    swapTotal: swap.total,
+    swapUsed: swap.used,
+    swapPercent: swap.percent
   }
 }
 
 function parseRemoteSample(line, previous) {
   var fields = String(line).split("\t")
   if (fields.length !== 4 || !/^cpu(?:\s+\d+){4,}\s*$/.test(fields[0])) return null
-  var cpu = parseCpu(fields[0], previous)
-  var total = Number(fields[1])
-  var available = Number(fields[2])
-  var validMemory = /^\d+$/.test(fields[1]) && /^\d+$/.test(fields[2]) && total > 0 && available <= total
+  var cpu = parseCpu(fields[0], previous, 4)
+  var memory = remoteMemoryUsage(fields[1], fields[2])
   var gpu = /^\d+$/.test(fields[3]) && Number(fields[3]) <= 100 ? Number(fields[3]) : -1
-  return { snapshot: cpu.snapshot, values: [cpu.overall, validMemory ? 100 * (total - available) / total : -1, gpu] }
+  return { snapshot: cpu.snapshot, values: [cpu.overall, memory.percent, gpu] }
 }
 
 function parseLoad(raw) {
@@ -301,13 +318,8 @@ function splitRootFilesystem(filesystems) {
 function parseRemoteCapacity(line) {
   var fields = String(line).split("\t")
   if (fields.length < 3 || fields[0] !== "capacity") return null
-  var swapTotal = Number(fields[1]) * 1024
-  var swapFree = Number(fields[2]) * 1024
-  var validSwap = /^\d+$/.test(fields[1]) && /^\d+$/.test(fields[2]) && swapTotal > 0 && swapFree <= swapTotal
   var capacity = splitRootFilesystem(parseFilesystems(fields.slice(3).join("\n")))
-  capacity.swap = validSwap
-    ? { total: swapTotal, used: swapTotal - swapFree, percent: 100 * (swapTotal - swapFree) / swapTotal }
-    : { total: 0, used: 0, percent: -1 }
+  capacity.swap = remoteMemoryUsage(fields[1], fields[2])
   return capacity
 }
 

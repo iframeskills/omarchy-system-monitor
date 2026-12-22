@@ -168,3 +168,65 @@ test("a counter reset on one side of the disk keeps the previous rates", () => {
   fns.handleDisk(diskStats(15, 0))
   assert.deepEqual([scope.diskReadBps, scope.diskWriteBps], [5120, 1024])
 })
+
+test("missing readings: incomplete CPU samples clear usage until a fresh pair arrives", () => {
+  const counters = "200 0 0 1000 0 0 0 0".split(" ")
+  const gaps = ["", ...counters.flatMap((_, i) => [
+    "cpu " + counters.slice(0, i).join(" "),
+    "cpu " + counters.map((value, index) => index === i ? "?" : value).join(" ")
+  ])]
+  for (const gap of gaps) {
+    const { fns, scope, clock } = metrics()
+    fns.handleCpu("cpu 100 0 0 900 0 0 0 0")
+    fns.handleCpu("cpu 150 0 0 950 0 0 0 0")
+    const last = clock.now
+    clock.now += 1000
+    fns.handleCpu(gap)
+    assert.equal(scope.cpuPercent, -1, gap)
+    fns.handleCpu("cpu 250 0 0 1050 0 0 0 0")
+    assert.equal(scope.cpuPercent, -1, gap)
+    assert.equal(scope.lastSampleMs, last)
+    assert.deepEqual(scope.cpuHistory, [{ time: last, value: 50 }])
+    clock.now += 1000
+    fns.handleCpu("cpu 275 0 0 1125 0 0 0 0")
+    assert.equal(scope.cpuPercent, 25)
+    assert.deepEqual(scope.cpuHistory.map(point => point.value), [50, 25])
+  }
+})
+
+test("missing readings: RAM and swap recover independently and zero free means full", () => {
+  const pairs = [
+    ["8388608", "2097152", 75], ["8388608", "0", 100], ["8388608", "8388608", 0],
+    ["8388608", "", -1], ["", "0", -1], ["", "", -1], ["0", "0", -1],
+    ["8388608", "0x10", -1], ["8388608", "8388609", -1]
+  ]
+  const line = (name, value) => value === "" ? "" : `${name}: ${value} kB\n`
+  const complete = "MemTotal: 8388608 kB\nMemAvailable: 2097152 kB\nSwapTotal: 2097152 kB\nSwapFree: 1048576 kB"
+  const { fns, scope } = metrics()
+  for (const [total, available, ram] of pairs) {
+    for (const [swapTotal, free, swap] of pairs) {
+      scope.memoryHistory = []
+      fns.handleMemory(complete)
+      fns.handleMemory(line("MemTotal", total) + line("MemAvailable", available)
+        + line("SwapTotal", swapTotal) + line("SwapFree", free))
+      assert.equal(scope.memoryPercent, ram)
+      assert.equal(scope.swapPercent, swap)
+      assert.equal(scope.memoryTotal, ram < 0 ? 0 : Number(total) * 1024)
+      assert.equal(scope.swapTotal, swap < 0 ? 0 : Number(swapTotal) * 1024)
+      assert.equal(scope.Model.parseRemoteSample(`cpu 100 0 0 900\t${total}\t${available}\t-`).values[1], ram)
+      assert.equal(scope.Model.parseRemoteCapacity(`capacity\t${swapTotal}\t${free}`).swap.percent, swap)
+      fns.handleMemory(complete)
+      assert.deepEqual([scope.memoryPercent, scope.swapPercent], [75, 50])
+      assert.deepEqual(scope.memoryHistory.map(point => point.value), ram < 0 ? [75, 75] : [75, ram, 75])
+    }
+  }
+})
+
+test("missing readings: an impossible CPU delta is not an idle interval", () => {
+  const { fns, scope } = metrics()
+  fns.handleCpu("cpu 100 0 0 900 0 0 0 0")
+  fns.handleCpu("cpu 110 0 0 990 0 0 0 0")
+  fns.handleCpu("cpu 100 0 0 1050 0 0 0 0")
+  assert.equal(scope.cpuPercent, -1)
+  assert.deepEqual(scope.cpuHistory.map(point => point.value), [10])
+})
