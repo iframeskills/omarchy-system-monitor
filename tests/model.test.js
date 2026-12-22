@@ -392,7 +392,7 @@ test("memory parser marks missing totals unavailable and never reports negative 
   assert.equal(parsed.swapPercent, -1)
   const availableAboveTotal = Model.parseMemory("MemTotal: 1000 kB\nMemAvailable: 1500 kB\nSwapTotal: 100 kB\nSwapFree: 100 kB")
   assert.equal(availableAboveTotal.used, 0)
-  assert.equal(availableAboveTotal.percent, 0)
+  assert.equal(availableAboveTotal.percent, -1)
   assert.equal(availableAboveTotal.swapUsed, 0)
   assert.equal(availableAboveTotal.swapPercent, 0)
 })

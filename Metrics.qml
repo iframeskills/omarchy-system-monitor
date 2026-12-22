@@ -262,8 +262,8 @@ Item {
     var parsed = Model.parseCpu(raw, cpuSnapshot)
     cpuSnapshot = parsed.snapshot
     perCore = parsed.cores
-    if (parsed.overall < 0) return
     cpuPercent = parsed.overall
+    if (cpuPercent < 0) return
     var now = Date.now()
     lastSampleMs = now
     cpuHistory = appendHistory(cpuHistory, now, cpuPercent)
@@ -415,6 +415,7 @@ Item {
     watchChanges: false
     printErrors: false
     onLoaded: root.handleCpu(text())
+    onLoadFailed: root.handleCpu("")
   }
 
   FileView {
@@ -423,6 +424,7 @@ Item {
     watchChanges: false
     printErrors: false
     onLoaded: root.handleMemory(text())
+    onLoadFailed: root.handleMemory("")
   }
 
   FileView {
