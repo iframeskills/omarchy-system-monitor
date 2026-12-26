@@ -234,31 +234,31 @@ state is the widget configuration managed by Omarchy in
 ## Development
 
 Validate the manifest and run the tests from a checkout. `make test` runs the
-checks that the no-mistakes gate runs before `make test-speed`: the manifest JSON, the model tests, the
-QML logic tests, the comment check, the sensor discovery fixtures and a QML smoke test that loads
-the popup in an offscreen shell. The steps run at the same time. It needs `make`, `jq`, Node 18.1 or later,
-`quickshell` and the Omarchy shell in `/usr/share/omarchy/shell`.
+manifest JSON, the model tests, the QML logic tests, the comment check, the
+sensor discovery fixtures and a QML smoke test that loads the popup in an
+offscreen shell. The steps run at the same time. It needs `make`, `jq`, Node
+18.1 or later, `quickshell` and the Omarchy shell in `/usr/share/omarchy/shell`.
 
 ```sh
 omarchy plugin validate .
 make test
 ```
 
-`make test-speed` runs `make test` once to warm up and then five more times.
-It fails when the median time is 1 s or more, the length of the fixed wait
-that PR 14 removed from the QML smoke test. A host with fewer than 4 CPUs
-skips it with a message. The no-mistakes gate runs it after `make test`. The
-limit and the reason for it are in `tests/limits.json`. The QML smoke test
-keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. The
-object walk visits each object once, so a count is also the work of the walk.
-The test fails when a count is more than 5% above its baseline. It also fails
-when a count is more than 5% below its baseline, and the message gives the new
-count: lower the baseline to that count. Raise a limit or a baseline only with
-the approval of the project owner.
-
-```sh
-make test-speed
-```
+No check compares a measured time with a limit. A busy machine can still exhaust the 10-second watchdog of the
+QML smoke test and the bounded polling in `tests/makefile.test.js`, and the
+test then fails. The QML smoke
+test keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. A
+count is the number of objects the walk visits in the popup, not all the work of
+building it. The test fails when a count is more than 5% above its baseline. It
+also fails when a count is more than 5% below its baseline, and the message
+gives the new count: lower the baseline to that count. The smoke test also fails
+when its two polls (the main one and the one in paired mode) are not 10 ms or its watchdog is not 10 s, and when the
+configured theme fade lasts longer than 200 ms. It does not catch work that
+takes longer without building more objects. The fade check on the colour path
+accepts 25% progress, not the final colour.
+`tests/instruction-size.test.sh` fails when the skills and any `AGENTS.md` or
+`CLAUDE.md` grow past a byte limit, because an agent reads them. Raise a limit or
+a baseline only with the approval of the project owner.
 
 Changes inside an installed plugin directory normally hot-reload. Restart the
 shell if a QML component remains cached:

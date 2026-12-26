@@ -8,6 +8,7 @@ const { spawnSync } = require("node:child_process")
 const root = path.join(__dirname, "..")
 const STEPS = [
   "bash tests/discovery.test.sh",
+  "bash tests/instruction-size.test.sh",
   "bash tests/no-comments.test.sh",
   "bash tests/qml-smoke.test.sh",
   "jq empty manifest.json",

@@ -12,6 +12,7 @@ Panel {
   manageIpc: false
 
   readonly property color foreground: bar ? bar.barForeground : Color.foreground
+  readonly property int themeFadeMs: 160
   readonly property color urgent: bar ? bar.urgent : Color.urgent
   readonly property color accent: Color.accent
   readonly property color muted: Qt.darker(foreground, 1.4)
@@ -526,7 +527,7 @@ Panel {
 
   component ThemeFade: Behavior {
     enabled: !root.bar || root.bar.foregroundAnimationEnabled
-    ColorAnimation { duration: 160 }
+    ColorAnimation { duration: root.themeFadeMs }
   }
 
   QtObject {

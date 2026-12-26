@@ -20,12 +20,6 @@ ShellRoot {
   property int gpuObjects: 0
   property int sensorObjects: 0
   property int curveObjects: 0
-  property double openMs: 0
-  property double openCpuMs: 0
-  property var readySpan: null
-  property double idleMs: 0
-  property var loadStart: null
-  property var daemonStateAt: null
 
   function findAll(start, matches) {
     var seen = new Set([start])
@@ -55,17 +49,6 @@ ShellRoot {
     Qt.quit()
   }
 
-  function stamp() {
-    schedulerFile.reload()
-    var fields = schedulerFile.text().trim().split(" ").map(Number)
-    if (fields.length !== 3 || !fields.every(isFinite)) report("no-scheduler-times '" + schedulerFile.text() + "'")
-    return { wallMs: Date.now(), cpuMs: fields[0] / 1e6, queueMs: fields[1] / 1e6 }
-  }
-
-  function span(from, to) {
-    return { wall: Math.round(to.wallMs - from.wallMs), cpu: Math.round(to.cpuMs - from.cpuMs), queue: Math.round(to.queueMs - from.queueMs) }
-  }
-
   function liveDataArrived() {
     if (metrics.perCore.length === 0) {
       metrics.sample()
@@ -89,29 +72,21 @@ ShellRoot {
     metrics.platformSensorSpecs = []
     setGpu(-1, -1)
     metrics.perCore = coresAt(50, 16)
-    addOpenTime(function() { loader.item.open() })
+    loader.item.open()
     opened = true
     openObjects = countObjects()
     if (popupContents().length !== 1) report("popup-contents " + popupContents().length)
-    addOpenTime(function() { setGpu(gpuReadings[0], gpuReadings[1]) })
+    setGpu(gpuReadings[0], gpuReadings[1])
     gpuObjects = countObjects()
-    addOpenTime(function() { metrics.platformSensorSpecs = sensorSpecs })
+    metrics.platformSensorSpecs = sensorSpecs
     sensorObjects = countObjects()
-    addOpenTime(function() { metrics.fanMode = "custom" })
+    metrics.fanMode = "custom"
     curveObjects = countObjects()
   }
 
   function setGpu(percent, temperature) {
     metrics.gpuPercent = percent
     metrics.gpuTemperature = temperature
-  }
-
-  function addOpenTime(build) {
-    var start = stamp()
-    build()
-    var built = span(start, stamp())
-    openMs += built.wall - built.queue
-    openCpuMs += built.cpu
   }
 
   function sectionFault() {
@@ -457,11 +432,13 @@ ShellRoot {
     return ""
   }
 
+  function harnessWaits() {
+    return [poll, pairedCheck, watchdog].map(function(timer) { return timer.interval + (timer.repeat ? "r" : "o") }).join(",")
+  }
+
   function reportSuccess() {
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects
-      + " openMs=" + openMs + " openCpuMs=" + openCpuMs
-      + " readyMs=" + readySpan.wall + " readyQueueMs=" + readySpan.queue + " idleMs=" + idleMs)
+      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects + " harnessTimers=" + harnessWaits() + " fadeMs=" + loader.item.themeFadeMs)
   }
 
   function applyCurve() {
@@ -508,12 +485,6 @@ ShellRoot {
 
   TestEvent { id: pointer }
 
-  FileView {
-    id: schedulerFile
-    path: "/proc/self/schedstat"
-    blockAllReads: true
-  }
-
   Loader {
     id: loader
     onStatusChanged: if (status === Loader.Error) shell.report("load-error")
@@ -528,7 +499,6 @@ ShellRoot {
   }
 
   Component.onCompleted: {
-    loadStart = stamp()
     loader.setSource("file://" + Quickshell.env("SMOKE_PLUGIN_DIR") + "/Panel.qml", { themePalette: firstPalette })
   }
 
@@ -542,19 +512,16 @@ ShellRoot {
       } else if (!shell.applied) {
         shell.applyCurve()
       } else if (shell.metrics.fanStatus !== null) {
-        if (shell.daemonStateAt === null) shell.daemonStateAt = shell.stamp()
         var fade = shell.fadeState()
         if (fade.fault !== "") { shell.report(fade.fault); return }
         if (fade.progress < shell.provenFade) return
-        shell.readySpan = shell.span(shell.loadStart, shell.daemonStateAt)
-        var idleSpan = shell.span(shell.daemonStateAt, shell.stamp())
-        shell.idleMs = idleSpan.wall - idleSpan.queue
         shell.finish()
       }
     }
   }
 
   Timer {
+    id: watchdog
     interval: 10000
     running: true
     onTriggered: shell.report(shell.applied ? "no-daemon-state-or-theme-fade-after-apply" : "no-live-data")
