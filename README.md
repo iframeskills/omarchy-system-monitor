@@ -245,14 +245,18 @@ make test
 ```
 
 No check compares a measured time with a limit, so none fails because the
-machine is busy. The 10-second watchdog of the QML smoke test and the bounded
-polling in `tests/makefile.test.js` still expire when a run hangs. The QML smoke
+machine is busy. A busy machine can still exhaust the 10-second watchdog of the
+QML smoke test and the bounded polling in `tests/makefile.test.js`, and the
+test then fails. The QML smoke
 test keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. A
 count is the number of objects the walk visits in the popup, not all the work of
 building it. The test fails when a count is more than 5% above its baseline. It
 also fails when a count is more than 5% below its baseline, and the message
 gives the new count: lower the baseline to that count. The smoke test also fails
-when the widget schedules a timer other than the 2 s sample timer.
+when the finished widget tree holds a timer other than the 2 s sample timer; a
+timer created later or outside that tree is not seen. The theme fade check
+accepts a fade that has reached 25% on a correct colour path, so it does not
+check the final colour or the duration.
 `tests/instruction-size.test.sh` fails when the skills and any `AGENTS.md` or
 `CLAUDE.md` grow past a byte limit, because an agent reads them. Raise a limit or
 a baseline only with the approval of the project owner.

@@ -3,8 +3,6 @@ set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-# Every byte of these files can enter an agent's context: AGENTS.md and CLAUDE.md on every session,
-# a skill when its description matches. Raising the limit needs the project owner's approval.
 limit_bytes=8300
 bytes_per_token=4
 
