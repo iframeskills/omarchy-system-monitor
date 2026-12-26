@@ -432,9 +432,14 @@ ShellRoot {
     return ""
   }
 
+  function timerInventory() {
+    return findAll(loader.item, function(node) { return node.interval !== undefined && node.triggeredOnStart !== undefined })
+      .map(function(timer) { return timer.interval + (timer.repeat ? "r" : "o") }).sort().join(",")
+  }
+
   function reportSuccess() {
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects)
+      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects + " timers=" + timerInventory())
   }
 
   function applyCurve() {

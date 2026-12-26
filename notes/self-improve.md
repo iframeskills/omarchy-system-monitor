@@ -475,5 +475,10 @@ No test was removed.
 
 ## Timing limits removed
 
-The limits of 100 ms, 1,000 ms and 50 ms, the median-time test (`make test-speed`) and the retry of the smoke test depended on the load of the machine.
-The object-count baselines stay: they measure the work of the popup build and give the same result on every run.
+The limits of 100 ms, 1,000 ms and 50 ms, the median-time test (`make test-speed`) and the retry of the smoke test depended on the load of the machine, and they are gone.
+The object-count baselines stay. They count the objects the walk visits, the same on every run, not all the work of the first open.
+A fixed wait, an expensive first open that builds the same number of objects, or a slower theme fade is not caught by a count.
+The smoke test now also fixes the list of timers the widget schedules, so a new fixed wait fails.
+The theme fade duration is not guarded; the test only checks that the fade reaches the new colour on a correct path.
+The 10-second watchdog of the smoke test and the bounded polling in `tests/makefile.test.js` still expire when a run hangs.
+`tests/instruction-size.test.sh` guards the bytes of the skills and instruction files: 8,268 bytes (about 2,067 tokens) now, 8,577 before it.

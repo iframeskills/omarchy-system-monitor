@@ -244,13 +244,18 @@ omarchy plugin validate .
 make test
 ```
 
-No check measures time, so none depends on the load of the machine. The QML
-smoke test keeps object-count baselines at the top of `tests/qml-smoke.test.sh`.
-The object walk visits each object once, so a count is also the work of the
-popup build. The test fails when a count is more than 5% above its baseline. It
+No check compares a measured time with a limit, so none fails because the
+machine is busy. The 10-second watchdog of the QML smoke test and the bounded
+polling in `tests/makefile.test.js` still expire when a run hangs. The QML smoke
+test keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. A
+count is the number of objects the walk visits in the popup, not all the work of
+building it. The test fails when a count is more than 5% above its baseline. It
 also fails when a count is more than 5% below its baseline, and the message
-gives the new count: lower the baseline to that count. Raise a limit or a
-baseline only with the approval of the project owner.
+gives the new count: lower the baseline to that count. The smoke test also fails
+when the widget schedules a timer other than the 2 s sample timer.
+`tests/instruction-size.test.sh` fails when the skills and any `AGENTS.md` or
+`CLAUDE.md` grow past a byte limit, because an agent reads them. Raise a limit or
+a baseline only with the approval of the project owner.
 
 Changes inside an installed plugin directory normally hot-reload. Restart the
 shell if a QML component remains cached:

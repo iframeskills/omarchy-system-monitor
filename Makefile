@@ -1,6 +1,6 @@
 MAKEFLAGS += --jobs --output-sync=target
 
-STEPS := file-length manifest unit no-comments discovery qml-smoke
+STEPS := file-length manifest unit no-comments instruction-size discovery qml-smoke
 
 .PHONY: test $(STEPS)
 
@@ -17,6 +17,9 @@ unit:
 
 no-comments:
 	bash tests/no-comments.test.sh
+
+instruction-size:
+	bash tests/instruction-size.test.sh
 
 discovery:
 	bash tests/discovery.test.sh
