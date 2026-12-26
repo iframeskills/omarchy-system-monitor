@@ -433,7 +433,7 @@ ShellRoot {
   }
 
   function harnessWaits() {
-    return poll.interval + (poll.repeat ? "r" : "o") + "," + watchdog.interval + (watchdog.repeat ? "r" : "o")
+    return [poll, pairedCheck, watchdog].map(function(timer) { return timer.interval + (timer.repeat ? "r" : "o") }).join(",")
   }
 
   function reportSuccess() {

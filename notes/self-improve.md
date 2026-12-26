@@ -477,7 +477,7 @@ No test was removed.
 
 The limits of 100 ms, 1,000 ms and 50 ms, the median-time test (`make test-speed`) and the retry of the smoke test depended on the load of the machine, and they are gone.
 The object-count baselines stay. They count the objects the walk visits, the same on every run, not all the work of the first open.
-A fixed wait in the harness is caught by a check of its poll (10 ms) and watchdog (10 s), and a slower fade by a limit of 200 ms on the configured duration (160 ms now).
+A fixed wait in the harness is caught by a check of its two polls (10 ms, the main one and the paired-mode one) and watchdog (10 s), and a slower fade by a limit of 200 ms on the configured duration (160 ms now).
 An expensive first open that builds the same number of objects is not caught.
 The fade colour check accepts 25% progress on a correct colour path, not the final colour.
 The 10-second watchdog of the smoke test and the bounded polling in `tests/makefile.test.js` still expire when a run hangs or the machine is busy enough.

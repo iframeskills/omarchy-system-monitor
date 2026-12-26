@@ -252,7 +252,7 @@ count is the number of objects the walk visits in the popup, not all the work of
 building it. The test fails when a count is more than 5% above its baseline. It
 also fails when a count is more than 5% below its baseline, and the message
 gives the new count: lower the baseline to that count. The smoke test also fails
-when its own poll is not 10 ms or its watchdog is not 10 s, and when the
+when its two polls (the main one and the one in paired mode) are not 10 ms or its watchdog is not 10 s, and when the
 configured theme fade lasts longer than 200 ms. It does not catch work that
 takes longer without building more objects. The fade check on the colour path
 accepts 25% progress, not the final colour.

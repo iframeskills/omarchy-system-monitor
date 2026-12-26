@@ -9,7 +9,7 @@ open_baseline=225
 gpu_baseline=245
 sensor_baseline=338
 curve_baseline=405
-expected_timers="10r,10000o"
+expected_timers="10r,10r,10000o"
 fade_limit_ms=200
 
 if ! command -v quickshell >/dev/null 2>&1 || [[ ! -d "$shell_dir/Ui" ]]; then
@@ -104,7 +104,7 @@ if [[ "$report" =~ $result ]]; then
   check_objects "$gpu_objects" "$gpu_baseline" "the open widget with a GPU"
   check_objects "$sensor_objects" "$sensor_baseline" "the open widget with a platform sensor and a fan"
   check_objects "$curve_objects" "$curve_baseline" "the open widget with the fan curve editor"
-  [[ "$timers" == "$expected_timers" ]] || fail "the test harness waits '$timers', expected '$expected_timers' (poll, then watchdog; interval in ms, r repeating, o once): the poll stays at 10 ms and the harness adds no fixed wait"
+  [[ "$timers" == "$expected_timers" ]] || fail "the test harness waits '$timers', expected '$expected_timers' (poll, paired-mode poll, then watchdog; interval in ms, r repeating, o once): both polls stay at 10 ms and the harness adds no fixed wait"
   (( fade_ms <= fade_limit_ms )) || fail "the theme fade lasts $fade_ms ms, the limit is $fade_limit_ms ms"
 else
   fail "the popup did not reach the applied fan curve: $report"
