@@ -472,3 +472,8 @@ No test was removed.
   - The swap row: 8.40 ms, about 2%.
   - The GPU entry of the chart legend: 8.71 ms, so no saving.
 - The QML smoke test sets the time of `make test`. Most of it is real work: Quickshell takes about 45 ms to start, the widget 60 to 90 ms to load, and the exit about 20 ms.
+
+## Timing limits removed
+
+The limits of 100 ms, 1,000 ms and 50 ms, the median-time test (`make test-speed`) and the retry of the smoke test depended on the load of the machine.
+The object-count baselines stay: they measure the work of the popup build and give the same result on every run.

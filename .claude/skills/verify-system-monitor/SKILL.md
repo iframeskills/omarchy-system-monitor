@@ -31,7 +31,7 @@ All three exit 0 from the repo root, so the checkout is the build you mean to pr
    logic tests in `tests/panel.test.js` and `tests/metrics-qml.test.js`, the
    discovery fixtures in `tests/discovery.test.sh`, and the offscreen popup in
    `tests/qml-smoke.test.sh`. `tests/makefile.test.js` makes sure that these steps run
-   at the same time and that a failed step fails the command. This is what CI runs.
+   at the same time and that a failed step fails the command. The repo has no CI; this is the gate.
 2. `.claude/skills/verify-system-monitor/sample.sh [evidence-dir] [repo]` drives the same paths that the
    widget uses, on the live machine:
    - `omarchy plugin validate .`

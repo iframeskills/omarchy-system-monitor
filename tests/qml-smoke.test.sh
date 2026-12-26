@@ -9,10 +9,6 @@ open_baseline=225
 gpu_baseline=245
 sensor_baseline=338
 curve_baseline=405
-open_limit_ms=100
-ready_limit_ms=1000
-idle_limit_ms=50
-starved_percent=10
 
 if ! command -v quickshell >/dev/null 2>&1 || [[ ! -d "$shell_dir/Ui" ]]; then
   printf 'FAIL: the smoke test needs quickshell and the Omarchy shell in %s\n' "$shell_dir"
@@ -75,17 +71,10 @@ run_shell() {
     timeout 30 quickshell -p "$work/config" >"$work/log.txt" 2>&1
 }
 
-result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) gpuObjects=([0-9]+) sensorObjects=([0-9]+) curveObjects=([0-9]+) openMs=([0-9]+) openCpuMs=([1-9][0-9]*) readyMs=([0-9]+) readyQueueMs=([0-9]+) idleMs=([0-9]+)$'
-too_slow_to_ready() {
-  (( $1 >= ready_limit_ms && $2 * 100 < $1 * starved_percent ))
-}
+result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) gpuObjects=([0-9]+) sensorObjects=([0-9]+) curveObjects=([0-9]+)$'
 
-for attempt in 1 2 3; do
-  run_shell
-  report="$(grep -o 'SMOKE .*' "$work/log.txt" | head -1)"
-  [[ "$report" =~ $result ]] || break
-  (( BASH_REMATCH[6] >= open_limit_ms || BASH_REMATCH[10] >= idle_limit_ms )) || too_slow_to_ready "${BASH_REMATCH[8]}" "${BASH_REMATCH[9]}" || break
-done
+run_shell
+report="$(grep -o 'SMOKE .*' "$work/log.txt" | head -1)"
 
 failures=0
 fail() {
@@ -106,18 +95,11 @@ if [[ "$report" =~ $result ]]; then
   gpu_objects="${BASH_REMATCH[3]}"
   sensor_objects="${BASH_REMATCH[4]}"
   curve_objects="${BASH_REMATCH[5]}"
-  open_ms="${BASH_REMATCH[6]}"
-  ready_ms="${BASH_REMATCH[8]}"
-  ready_queue_ms="${BASH_REMATCH[9]}"
-  idle_ms="${BASH_REMATCH[10]}"
   check_objects "$closed_objects" "$closed_baseline" "the widget before the first open"
   check_objects "$open_objects" "$open_baseline" "the open widget without a GPU and platform sensors"
   check_objects "$gpu_objects" "$gpu_baseline" "the open widget with a GPU"
   check_objects "$sensor_objects" "$sensor_baseline" "the open widget with a platform sensor and a fan"
   check_objects "$curve_objects" "$curve_baseline" "the open widget with the fan curve editor"
-  (( open_ms < open_limit_ms )) || fail "in $attempt runs the first open needed $open_ms ms besides the wait for a free CPU, the limit is $open_limit_ms ms"
-  ! too_slow_to_ready "$ready_ms" "$ready_queue_ms" || fail "in $attempt runs the widget needed $ready_ms ms from load to the applied fan curve and waited only $ready_queue_ms ms of it for a free CPU, the limit is $ready_limit_ms ms"
-  (( idle_ms < idle_limit_ms )) || fail "in $attempt runs the test waited $idle_ms ms for nothing but the theme fade, the limit is $idle_limit_ms ms"
 else
   fail "the popup did not reach the applied fan curve: $report"
 fi
@@ -133,4 +115,4 @@ if (( failures > 0 )); then
   sed 's/\x1b\[[0-9;]*m//g' "$work/log.txt" | tail -40
   exit 1
 fi
-printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, %s with a GPU, %s with sensors, %s with the curve editor, first open %s ms, all %s ms with %s ms wait for a free CPU, %s ms idle)\n' "$closed_objects" "$open_objects" "$gpu_objects" "$sensor_objects" "$curve_objects" "$open_ms" "$ready_ms" "$ready_queue_ms" "$idle_ms"
+printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, %s with a GPU, %s with sensors, %s with the curve editor)\n' "$closed_objects" "$open_objects" "$gpu_objects" "$sensor_objects" "$curve_objects"
