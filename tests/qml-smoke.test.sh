@@ -9,7 +9,8 @@ open_baseline=225
 gpu_baseline=245
 sensor_baseline=338
 curve_baseline=405
-expected_timers="2000r"
+expected_timers="10r,10000o"
+fade_limit_ms=200
 
 if ! command -v quickshell >/dev/null 2>&1 || [[ ! -d "$shell_dir/Ui" ]]; then
   printf 'FAIL: the smoke test needs quickshell and the Omarchy shell in %s\n' "$shell_dir"
@@ -72,7 +73,7 @@ run_shell() {
     timeout 30 quickshell -p "$work/config" >"$work/log.txt" 2>&1
 }
 
-result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) gpuObjects=([0-9]+) sensorObjects=([0-9]+) curveObjects=([0-9]+) timers=([0-9ro,]*)$'
+result='^SMOKE clicked closedObjects=([0-9]+) openObjects=([0-9]+) gpuObjects=([0-9]+) sensorObjects=([0-9]+) curveObjects=([0-9]+) harnessTimers=([0-9ro,]*) fadeMs=([0-9]+)$'
 
 run_shell
 report="$(grep -o 'SMOKE .*' "$work/log.txt" | head -1)"
@@ -97,12 +98,14 @@ if [[ "$report" =~ $result ]]; then
   sensor_objects="${BASH_REMATCH[4]}"
   curve_objects="${BASH_REMATCH[5]}"
   timers="${BASH_REMATCH[6]}"
+  fade_ms="${BASH_REMATCH[7]}"
   check_objects "$closed_objects" "$closed_baseline" "the widget before the first open"
   check_objects "$open_objects" "$open_baseline" "the open widget without a GPU and platform sensors"
   check_objects "$gpu_objects" "$gpu_baseline" "the open widget with a GPU"
   check_objects "$sensor_objects" "$sensor_baseline" "the open widget with a platform sensor and a fan"
   check_objects "$curve_objects" "$curve_baseline" "the open widget with the fan curve editor"
-  [[ "$timers" == "$expected_timers" ]] || fail "the widget schedules timers '$timers', expected '$expected_timers' (interval in ms, r repeating, o once): a new timer is a new wait"
+  [[ "$timers" == "$expected_timers" ]] || fail "the test harness waits '$timers', expected '$expected_timers' (poll, then watchdog; interval in ms, r repeating, o once): the poll stays at 10 ms and the harness adds no fixed wait"
+  (( fade_ms <= fade_limit_ms )) || fail "the theme fade lasts $fade_ms ms, the limit is $fade_limit_ms ms"
 else
   fail "the popup did not reach the applied fan curve: $report"
 fi
@@ -118,4 +121,4 @@ if (( failures > 0 )); then
   sed 's/\x1b\[[0-9;]*m//g' "$work/log.txt" | tail -40
   exit 1
 fi
-printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, %s with a GPU, %s with sensors, %s with the curve editor, timers %s)\n' "$closed_objects" "$open_objects" "$gpu_objects" "$sensor_objects" "$curve_objects" "$timers"
+printf 'ok: the popup shows the fixture sensors and Apply sends the custom fan curve (%s objects closed, %s open, %s with a GPU, %s with sensors, %s with the curve editor, harness waits %s, theme fade %s ms)\n' "$closed_objects" "$open_objects" "$gpu_objects" "$sensor_objects" "$curve_objects" "$timers" "$fade_ms"

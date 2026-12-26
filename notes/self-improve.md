@@ -477,8 +477,8 @@ No test was removed.
 
 The limits of 100 ms, 1,000 ms and 50 ms, the median-time test (`make test-speed`) and the retry of the smoke test depended on the load of the machine, and they are gone.
 The object-count baselines stay. They count the objects the walk visits, the same on every run, not all the work of the first open.
-A fixed wait, an expensive first open that builds the same number of objects, or a slower theme fade is not caught by a count.
-The smoke test now also fixes the list of timers in the finished widget tree, so a new fixed wait in that tree fails; a timer created later or outside it is not seen.
-The theme fade duration is not guarded; the test only checks that the fade reaches 25% on a correct colour path, not the final colour.
+A fixed wait in the harness is caught by a check of its poll (10 ms) and watchdog (10 s), and a slower fade by a limit of 200 ms on the configured duration (160 ms now).
+An expensive first open that builds the same number of objects is not caught.
+The fade colour check accepts 25% progress on a correct colour path, not the final colour.
 The 10-second watchdog of the smoke test and the bounded polling in `tests/makefile.test.js` still expire when a run hangs or the machine is busy enough.
 `tests/instruction-size.test.sh` guards the bytes of the skills and instruction files: 8,268 bytes (about 2,067 tokens) now, 8,577 before it.

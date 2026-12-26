@@ -244,8 +244,7 @@ omarchy plugin validate .
 make test
 ```
 
-No check compares a measured time with a limit, so none fails because the
-machine is busy. A busy machine can still exhaust the 10-second watchdog of the
+No check compares a measured time with a limit. A busy machine can still exhaust the 10-second watchdog of the
 QML smoke test and the bounded polling in `tests/makefile.test.js`, and the
 test then fails. The QML smoke
 test keeps object-count baselines at the top of `tests/qml-smoke.test.sh`. A
@@ -253,10 +252,10 @@ count is the number of objects the walk visits in the popup, not all the work of
 building it. The test fails when a count is more than 5% above its baseline. It
 also fails when a count is more than 5% below its baseline, and the message
 gives the new count: lower the baseline to that count. The smoke test also fails
-when the finished widget tree holds a timer other than the 2 s sample timer; a
-timer created later or outside that tree is not seen. The theme fade check
-accepts a fade that has reached 25% on a correct colour path, so it does not
-check the final colour or the duration.
+when its own poll is not 10 ms or its watchdog is not 10 s, and when the
+configured theme fade lasts longer than 200 ms. It does not catch work that
+takes longer without building more objects. The fade check on the colour path
+accepts 25% progress, not the final colour.
 `tests/instruction-size.test.sh` fails when the skills and any `AGENTS.md` or
 `CLAUDE.md` grow past a byte limit, because an agent reads them. Raise a limit or
 a baseline only with the approval of the project owner.

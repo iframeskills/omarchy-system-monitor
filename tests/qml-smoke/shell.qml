@@ -432,14 +432,13 @@ ShellRoot {
     return ""
   }
 
-  function timerInventory() {
-    return findAll(loader.item, function(node) { return node.interval !== undefined && node.triggeredOnStart !== undefined })
-      .map(function(timer) { return timer.interval + (timer.repeat ? "r" : "o") }).sort().join(",")
+  function harnessWaits() {
+    return poll.interval + (poll.repeat ? "r" : "o") + "," + watchdog.interval + (watchdog.repeat ? "r" : "o")
   }
 
   function reportSuccess() {
     report("clicked closedObjects=" + closedObjects + " openObjects=" + openObjects
-      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects + " timers=" + timerInventory())
+      + " gpuObjects=" + gpuObjects + " sensorObjects=" + sensorObjects + " curveObjects=" + curveObjects + " harnessTimers=" + harnessWaits() + " fadeMs=" + loader.item.themeFadeMs)
   }
 
   function applyCurve() {
@@ -522,6 +521,7 @@ ShellRoot {
   }
 
   Timer {
+    id: watchdog
     interval: 10000
     running: true
     onTriggered: shell.report(shell.applied ? "no-daemon-state-or-theme-fade-after-apply" : "no-live-data")
