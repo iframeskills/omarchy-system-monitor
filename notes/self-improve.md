@@ -1,6 +1,6 @@
 # Self-improvement log
 
-Numbers come from blade (16 threads, Node 26.14, Quickshell 0.3.2).
+Numbers come from a reference system (16 threads, Node 26.14, Quickshell 0.3.2).
 Other work ran on the machine, with a load average of 7 to 21.
 
 ## Baseline at d0698a0
@@ -142,11 +142,11 @@ Four deliberate bugs made the smoke test fail: the old text on the icon button, 
 ## Slice 5: the parsers skip the text that they do not need
 
 `parseCpu` split every line of `/proc/stat` and then dropped the lines that are not about a processor.
-The `intr` line has 1,097 counters on blade, so that one line took about 70% of the time of the parser.
+The `intr` line has 1,097 counters on the reference system, so that one line took about 70% of the time of the parser.
 `parseMemory` read all 60 lines of `/proc/meminfo` for four fields, and `parseDisk` split the lines of all disks and partitions.
 Each parser now looks at the start of a line first, and `parseMemory` stops after its fourth field.
 
-A temporary offscreen script ran each parser 200 times in a row in Quickshell on the files of blade, in two rounds of five batches per version.
+A temporary offscreen script ran each parser 200 times in a row in Quickshell on the files of the reference system, in two rounds of five batches per version.
 
 | Median for one call | Before | After |
 |---|---|---|
@@ -279,7 +279,7 @@ Seven deliberate bugs made the test fail: no fade on one color or the other, a f
 
 `discover-sensors.sh` always read `/sys/class/block`, so no test covered the disks that it finds.
 It now reads `OMARCHY_SYSMON_BLOCK_ROOT` when that is set, like the two variables for sensors and cards.
-On blade the old and the new script print the same lines.
+On the reference system the old and the new script print the same lines.
 
 A temporary script made 185 single changes to `discover-sensors.sh`, one at a time, and ran the test for each.
 
@@ -339,7 +339,7 @@ The first open also built the SENSORS section, the FANS section and the fan curv
 Each of them is now built when it is first needed, and stays built after that.
 
 A temporary offscreen script loaded the modules of the Omarchy shell first, as they are in the real shell, and then measured the CPU time of the main thread.
-Old and new ran in turn, 40 times each, on blade, which has no platform sensors.
+Old and new ran in turn, 40 times each, on the reference system, which has no platform sensors.
 
 | Median | Before | After |
 |---|---|---|
@@ -459,7 +459,7 @@ No test was removed.
 - `/proc/uptime` is read also while the popup is closed. The read costs about 0.03 ms of CPU time, which is about 3% of a sample, and without it the popup would show an old uptime for a moment at each open.
 - The values that the closed popup still updates (load, temperatures, swap and the tiles) cost about 0.07 ms of a sample of about 1.5 ms, which is about 4%. The load text is the largest part, with 0.03 ms.
 - The reads of the seven `/proc` files with their parsers take about 0.37 ms of each sample: 0.12 ms for `/proc/stat` and 0.03 to 0.05 ms for each other file.
-- `parseCpu` drops a core when its idle or I/O wait time goes down. This did not occur once on blade in four minutes: 2,801 samples of all cores, at intervals of 0.1, 1, 2 and 5 s.
+- `parseCpu` drops a core when its idle or I/O wait time goes down. This did not occur once on the reference system in four minutes: 2,801 samples of all cores, at intervals of 0.1, 1, 2 and 5 s.
 
 - The rest of the load: `Metrics.qml` takes about 0.74 ms when its types are already loaded. One `FileView` takes 0.03 to 0.06 ms, and one process that starts takes 0.13 ms. Each of them is thus below 5% of the load of 2.77 ms.
 - The swap row is built also on a machine without swap. Without it the median of the first open went from 9.20 to 8.99 ms in 25 runs, which is about 2% and within the noise.

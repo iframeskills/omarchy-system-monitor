@@ -522,7 +522,7 @@ test("remote sample parser property: valid lines give bounded readings and exact
 
 test("remote sample parser property: lines without four tab fields or a cpu first field are rejected", () => {
   const random = seededRandom(1214)
-  const badFirstFields = ["", "login banner", "cpu0 1 2 3 4", "cpux 1 2 3 4", "cpu 1 2 3", "Welcome to relic", "cpu 1 2 x 4"]
+  const badFirstFields = ["", "login banner", "cpu0 1 2 3 4", "cpux 1 2 3 4", "cpu 1 2 3", "Welcome to remote", "cpu 1 2 x 4"]
   for (let run = 0; run < 500; run++) {
     const valid = randomCpuLine(random, randomCounters(random)).line
     let fields
@@ -699,7 +699,7 @@ test("disk parser splits only the lines of the watched disks", context => {
   assertWithinFivePercent(work.pieces, 9 + 20, "pieces of text")
 })
 
-const relicDf = [
+const serverDf = [
   "Filesystem       Type     1024-blocks      Used Available Capacity Mounted on",
   "dev              devtmpfs     7949248         0   7949248       0% /dev",
   "run              tmpfs        8110312     13256   8097056       1% /run",
@@ -718,7 +718,7 @@ function capacityLine(swapTotal, swapFree, dfLines) {
 }
 
 test("a capacity line from the paired host gives its root, swap and other local disks", () => {
-  const capacity = Model.parseRemoteCapacity(capacityLine("24334600", "23988844", relicDf))
+  const capacity = Model.parseRemoteCapacity(capacityLine("24334600", "23988844", serverDf))
   assert.deepEqual(capacity.root, { mount: "/", total: 247943168 * 1024, used: 183965216 * 1024, percent: 100 * 183965216 / 247943168 })
   assert.deepEqual(capacity.extras.map(entry => entry.mount), ["/boot"])
   assert.equal(capacity.extras[0].used, 304652 * 1024)
@@ -727,7 +727,7 @@ test("a capacity line from the paired host gives its root, swap and other local 
 
 test("a capacity line without swap or df rows shows no swap and no disks", () => {
   assert.deepEqual(Model.parseRemoteCapacity("capacity\t0\t0"), { root: null, extras: [], swap: { total: 0, used: 0, percent: -1 } })
-  assert.deepEqual(Model.parseRemoteCapacity(capacityLine("", "", [relicDf[0]])).swap, { total: 0, used: 0, percent: -1 })
+  assert.deepEqual(Model.parseRemoteCapacity(capacityLine("", "", [serverDf[0]])).swap, { total: 0, used: 0, percent: -1 })
 })
 
 function randomDfRow(random) {
@@ -742,7 +742,7 @@ function randomDfRow(random) {
 test("remote line property: each line is read as either a load sample or a capacity reading, never both", () => {
   const random = seededRandom(20261218)
   for (let run = 0; run < 500; run++) {
-    const rows = [relicDf[0]].concat(Array.from({ length: Math.floor(random() * 8) }, () => randomDfRow(random)))
+    const rows = [serverDf[0]].concat(Array.from({ length: Math.floor(random() * 8) }, () => randomDfRow(random)))
     const capacity = capacityLine(String(Math.floor(random() * 64000000)), String(Math.floor(random() * 64000000)), rows)
     const sample = [randomCpuLine(random, randomCounters(random)).line, "1000", "400", "50"].join("\t")
     assert.equal(Model.parseRemoteSample(capacity, null), null, JSON.stringify(capacity))
@@ -760,7 +760,7 @@ test("remote line property: capacity swap reads back the sent total and used, or
     const free = Math.floor(random() * 64000000)
     const totalField = random() < 0.2 ? junk[Math.floor(random() * junk.length)] : String(total)
     const freeField = random() < 0.2 ? junk[Math.floor(random() * junk.length)] : String(free)
-    const swap = Model.parseRemoteCapacity(capacityLine(totalField, freeField, [relicDf[0]])).swap
+    const swap = Model.parseRemoteCapacity(capacityLine(totalField, freeField, [serverDf[0]])).swap
     const valid = totalField === String(total) && freeField === String(free) && total > 0 && free <= total
     const expected = valid
       ? { total: total * 1024, used: (total - free) * 1024, percent: 100 * (total - free) / total }
