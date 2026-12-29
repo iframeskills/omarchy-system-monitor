@@ -25,4 +25,4 @@ Preconditions:
 
 ## Gotchas
 
-- Btrfs subvolumes on blade share one device; expect one entry for them.
+- Btrfs subvolumes on some systems share one device; expect one entry for them.

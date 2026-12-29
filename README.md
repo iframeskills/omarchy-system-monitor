@@ -177,6 +177,8 @@ The helper is invoked through a targeted sudoers rule
 In **Setup → Plugins → System Monitor**, enter the server’s SSH alias in **Remote SSH host** and select **Paired** under **Bar display**.
 The alias must already work with noninteractive SSH and a known host key.
 Each host gets labeled CPU, memory, and GPU meters.
+Without a valid Remote SSH host the bar shows only the local meters, so a shared setup can select Paired and leave the host to each machine.
+**Local host label** replaces this machine's hostname as its label.
 Click the widget for full-width bars, exact percentages, and the age of the server sample.
 
 Paired mode opens one SSH session and reads Linux CPU and memory counters and the first readable AMD GPU busy counter every 15 seconds.
@@ -196,6 +198,7 @@ Open **Setup → Plugins → System Monitor** to change these values:
 | --- | ---: | --- |
 | Bar display | Both | `Adaptive`, `CPU`, `Memory`, `GPU`, `Both`, `Paired`, or `Icon` (glyph only; still tints at warning/critical) |
 | Remote SSH host | Empty | SSH alias used by the Paired display |
+| Local host label | Empty | Label for this machine in the Paired display; empty uses the hostname |
 | Closed refresh | 5 s | 2–60 seconds |
 | Open refresh | 2 s | 1–10 seconds |
 | Warning threshold | 70% | 50–95% |

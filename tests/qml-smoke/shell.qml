@@ -330,7 +330,9 @@ ShellRoot {
     var tooltipFault = hoverFault("Both") || hoverFault("Icon") || iconModeFault()
     if (tooltipFault !== "") { report(tooltipFault); return }
     poll.stop()
-    loader.item.settings = { barMode: "Paired", remoteHost: "fixture" }
+    var hostlessFault = hostlessPairFault()
+    if (hostlessFault !== "") { report(hostlessFault); return }
+    loader.item.settings = { barMode: "Paired", remoteHost: "fixture", localHostLabel: "Desk" }
     loader.item.open()
     pairedCheck.start()
   }
@@ -380,6 +382,7 @@ ShellRoot {
         }
       }
       if (pair.remoteValues[1] !== 46) { shell.report("wrong remote memory"); return }
+      if (pair.localName !== "Desk") { shell.report("local host label ignored '" + pair.localName + "'"); return }
       var capacityFault = remoteCapacityFault(["Root filesystem 25", "Swap 75", "boot 10"])
       if (capacityFault !== "") { shell.report(capacityFault); return }
       var popup = shell.findAll(loader.item, function(node) { return node.anchorItem !== undefined && node.owner === loader.item })[0]
@@ -414,6 +417,20 @@ ShellRoot {
       killedSampler = shell.findAll(pair.stream, function(node) { return node.stdout !== undefined })[0]
       restart()
     }
+  }
+
+  function hostlessPairFault() {
+    loader.item.settings = { barMode: "Paired", remoteHost: "", localHostLabel: " Desk " }
+    var pair = loader.item.paired
+    if (!pair) return "no paired meters without a remote host"
+    var meters = findAll(pair, function(node) { return node.hostname !== undefined && node.values !== undefined })
+    var shown = meters.filter(function(node) { return node.visible })
+    if (meters.length !== 2 || shown.length !== 1 || shown[0].remote) return "bar meters without a remote host " + shown.length + " of " + meters.length
+    if (shown[0].hostname !== "Desk") return "local host label on the bar '" + shown[0].hostname + "'"
+    if (pair.columns !== 1 || pair.implicitWidth !== shown[0].implicitWidth) return "bar width without a remote host " + pair.implicitWidth + " for a meter of " + shown[0].implicitWidth
+    loader.item.settings = { barMode: "Paired", remoteHost: "" }
+    if (shown[0].hostname !== metrics.hostname) return "empty local host label shows '" + shown[0].hostname + "'"
+    return ""
   }
 
   function remoteCapacityFault(expected, status) {

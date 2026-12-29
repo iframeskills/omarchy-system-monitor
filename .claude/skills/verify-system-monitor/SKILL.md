@@ -67,6 +67,6 @@ Keep the evidence folder.
   are not driven. A UI change needs a manual check by the user after `omarchy restart shell` with
   the plugin linked.
 - Fan control (`sudo -n /usr/local/bin/asahi-fanctl`) and the `macsmc_hwmon` platform sensors
-  exist only on Apple Silicon under Asahi. On blade (x86, AMD GPU) only the fixtures in
+  exist only on Apple Silicon under Asahi. On an x86 machine with an AMD GPU only the fixtures in
   `tests/discovery.test.sh` and `tests/qml-smoke.test.sh` cover them. Never run `asahi-fanctl` with a mode argument.
 - Live numbers change between runs; compare structure and paths, not values.

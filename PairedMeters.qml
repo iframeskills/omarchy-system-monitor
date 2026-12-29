@@ -12,14 +12,14 @@ Grid {
   required property bool vertical
   required property string host
   readonly property bool validHost: /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(host)
-  readonly property string localName: localReadings.hostname || "Local"
+  readonly property string localName: String(panel.setting("localHostLabel", "")).trim() || localReadings.hostname || "Local"
   readonly property string remoteName: host || "Remote"
   readonly property var localValues: [localReadings.cpuPercent, localReadings.memoryPercent, localReadings.gpuPercent]
   readonly property var remoteValues: stream ? stream.sample : [-1, -1, -1]
   readonly property var remoteCapacity: stream ? stream.capacity : null
   readonly property string remoteDetail: stream ? stream.detail : (host ? "Invalid SSH host" : "Set a remote SSH host")
   property var stream: null
-  columns: vertical ? 1 : 2
+  columns: vertical || !validHost ? 1 : 2
   spacing: vertical ? Style.space(5) : 0
 
   Instantiator {
@@ -40,6 +40,7 @@ Grid {
   }
 
   HostMeters {
+    visible: pair.validHost
     panel: pair.panel
     hostname: pair.remoteName
     values: pair.remoteValues
