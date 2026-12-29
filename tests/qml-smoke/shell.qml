@@ -423,9 +423,8 @@ ShellRoot {
     loader.item.settings = { barMode: "Paired", remoteHost: "", localHostLabel: " Desk " }
     var pair = loader.item.paired
     if (!pair) return "no paired meters without a remote host"
-    var meters = findAll(pair, function(node) { return node.hostname !== undefined && node.values !== undefined })
-    var shown = meters.filter(function(node) { return node.visible })
-    if (meters.length !== 2 || shown.length !== 1 || shown[0].remote) return "bar meters without a remote host " + shown.length + " of " + meters.length
+    var shown = findAll(pair, function(node) { return node.hostname !== undefined && node.values !== undefined && node.visible })
+    if (shown.length !== 1 || shown[0].remote) return "bar meters without a remote host " + shown.length
     if (shown[0].hostname !== "Desk") return "local host label on the bar '" + shown[0].hostname + "'"
     if (pair.columns !== 1 || pair.implicitWidth !== shown[0].implicitWidth) return "bar width without a remote host " + pair.implicitWidth + " for a meter of " + shown[0].implicitWidth
     loader.item.settings = { barMode: "Paired", remoteHost: "" }

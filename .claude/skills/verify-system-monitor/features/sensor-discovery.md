@@ -19,7 +19,7 @@ Preconditions:
 
 - Doctor passes.
 
-- **Live.** Run `sample.sh /tmp/vsm-disc`. `/tmp/vsm-disc/discovery.tsv` lists `cpu_temp`, `disk` and, on a machine with an AMD GPU, `gpu_busy` for `card1`.
+- **Live.** Run `sample.sh /tmp/vsm-disc`. `/tmp/vsm-disc/discovery.tsv` lists `cpu_temp`, `disk` and, on a machine with an AMD GPU, `gpu_busy` for the card with the most VRAM among those with a readable busy counter.
 - **Parsed.** `jq .discovery /tmp/vsm-disc/model.json` holds the same paths.
 - **Vendor matrix.** Run `bash tests/discovery.test.sh`. Every line is `ok`.
 
